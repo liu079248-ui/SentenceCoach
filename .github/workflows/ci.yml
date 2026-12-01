@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: Swift Test & Release Build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          sw_vers
+          swift --version
+
+      - name: Run unit tests
+        run: |
+          swift test --disable-index-store
+
+      - name: Fetch llama.framework
+        run: |
+          chmod +x scripts/fetch_llama_framework.sh scripts/build_app.sh
+          ./scripts/fetch_llama_framework.sh
+
+      - name: Build release app bundle
+        run: |
+          ./scripts/build_app.sh
+
+      - name: Verify DMG packaging
+        run: |
+          python3 scripts/build_release_dmg.py --app dist/SentenceCoach.app --output dist/SentenceCoach.dmg
+          ls -lh dist/SentenceCoach.dmg dist/SentenceCoach.dmg.sha256

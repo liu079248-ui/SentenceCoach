@@ -1,0 +1,170 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Version without leading v (e.g. 1.0.0)"
+        required: true
+        type: string
+      publish:
+        description: "Publish GitHub Release (set false for dry-run validation)"
+        required: true
+        default: false
+        type: boolean
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build, Package DMG & Release
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.release_version }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            PUBLISH="true"
+          else
+            VERSION="${INPUT_VERSION#v}"
+            TAG="v${VERSION}"
+            PUBLISH="${INPUT_PUBLISH}"
+          fi
+          IS_PRERELEASE="false"
+          if [[ "${VERSION}" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "publish=${PUBLISH}" >> "${GITHUB_OUTPUT}"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "${GITHUB_OUTPUT}"
+          echo "build_number=${GITHUB_RUN_NUMBER}" >> "${GITHUB_OUTPUT}"
+
+      - name: Run unit tests
+        run: swift test --disable-index-store
+
+      - name: Fetch llama.framework
+        run: |
+          chmod +x scripts/fetch_llama_framework.sh scripts/build_app.sh
+          ./scripts/fetch_llama_framework.sh
+
+      - name: Import Developer ID certificate (optional)
+        id: signing
+        env:
+          CERT_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_CERT_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERT_PASSWORD }}
+          SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${CERT_BASE64}" && -n "${CERT_PASSWORD}" && -n "${SIGNING_IDENTITY}" ]]; then
+            KEYCHAIN_PATH="${RUNNER_TEMP}/build.keychain-db"
+            KEYCHAIN_PASS="$(uuidgen)"
+            echo "${CERT_BASE64}" | base64 --decode > "${RUNNER_TEMP}/cert.p12"
+            security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+            security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+            security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+            security import "${RUNNER_TEMP}/cert.p12" -P "${CERT_PASSWORD}" -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
+            security list-keychain -d user -s "${KEYCHAIN_PATH}"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+            echo "identity=${SIGNING_IDENTITY}" >> "${GITHUB_OUTPUT}"
+            echo "has_dev_id=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "identity=-" >> "${GITHUB_OUTPUT}"
+            echo "has_dev_id=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Build & Sign SentenceCoach.app
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          APP_BUILD: ${{ steps.meta.outputs.build_number }}
+          SIGNING_IDENTITY: ${{ steps.signing.outputs.identity }}
+        run: ./scripts/build_app.sh
+
+      - name: Package SentenceCoach.dmg (with optional Notarization)
+        env:
+          SIGNING_IDENTITY: ${{ steps.signing.outputs.identity }}
+          HAS_DEV_ID: ${{ steps.signing.outputs.has_dev_id }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+          APPLE_NOTARY_APP_PASSWORD: ${{ secrets.APPLE_NOTARY_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          NOTARIZE_FLAG=""
+          if [[ "${HAS_DEV_ID}" == "true" && -n "${APPLE_NOTARY_APPLE_ID}" && -n "${APPLE_NOTARY_TEAM_ID}" && -n "${APPLE_NOTARY_APP_PASSWORD}" ]]; then
+            NOTARIZE_FLAG="--notarize"
+          fi
+          python3 scripts/build_release_dmg.py \
+            --app dist/SentenceCoach.app \
+            --output dist/SentenceCoach.dmg \
+            --signing-identity "${SIGNING_IDENTITY}" \
+            ${NOTARIZE_FLAG}
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SentenceCoach-${{ steps.meta.outputs.version }}
+          path: |
+            dist/SentenceCoach.dmg
+            dist/SentenceCoach.dmg.sha256
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          SHA256="$(awk '{print $1}' dist/SentenceCoach.dmg.sha256)"
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          cat > "${NOTES_FILE}" <<EOF
+          ## 安装方式（macOS 14.0+）
+
+          ### 方式一：Homebrew 一键安装（推荐，免 Gatekeeper 弹窗）
+          \`\`\`bash
+          brew tap liu079248-ui/sentencecoach
+          brew install --cask sentencecoach
+          \`\`\`
+
+          ### 方式二：手动下载 DMG
+          1. 下载下方 \`SentenceCoach.dmg\`，双击并将 \`SentenceCoach.app\` 拖入「应用程序」文件夹。
+          2. 如遇 macOS 首次打开提示无法验证开发者，在终端运行一次：
+             \`\`\`bash
+             xattr -cr /Applications/SentenceCoach.app
+             \`\`\`
+          3. 首次打开会启动「新手配置向导」，支持在应用内一键下载推荐本地模型（支持国内加速镜像）。
+
+          **SHA-256**: \`${SHA256}\`
+          EOF
+
+          FLAGS=(--latest)
+          if [[ "${IS_PRERELEASE}" == "true" ]]; then
+            FLAGS=(--prerelease)
+          fi
+
+          gh release create "${TAG}" \
+            dist/SentenceCoach.dmg \
+            dist/SentenceCoach.dmg.sha256 \
+            --title "写句子 SentenceCoach ${VERSION}" \
+            --notes-file "${NOTES_FILE}" \
+            --generate-notes \
+            "${FLAGS[@]}"

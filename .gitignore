@@ -1,0 +1,25 @@
+# Build & SwiftPM
+/.build/
+/.swiftpm/
+/build/
+/DerivedData/
+/dist/
+*.dSYM
+
+# Project-local large runtime assets & personal ledger (anchored to repo root so Sources/.../Models/ stays tracked)
+/models/
+/data/
+/Frameworks/
+*.gguf
+*.bin
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Secrets
+*.p12
+*.p8
+*.keychain-db

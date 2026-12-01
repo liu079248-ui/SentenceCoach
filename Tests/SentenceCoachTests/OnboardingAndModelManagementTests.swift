@@ -1,0 +1,121 @@
+import Foundation
+import Testing
+@testable import SentenceCoachCore
+
+@Suite("Model Catalog, GGUF Validation, SemVer & Onboarding Tests")
+struct OnboardingAndModelManagementTests {
+
+    @Test("Curated model catalog builds valid official HuggingFace and China mirror download URLs")
+    func buildsMirrorDownloadURLs() {
+        #expect(RecommendedGGUFModel.curatedCatalog.count == 2)
+        let primary = RecommendedGGUFModel.curatedCatalog[0]
+        let light = RecommendedGGUFModel.curatedCatalog[1]
+
+        #expect(primary.downloadURL(using: .huggingFaceOfficial).absoluteString
+            == "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf?download=true")
+        #expect(primary.downloadURL(using: .hfMirrorChina).absoluteString
+            == "https://hf-mirror.com/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf?download=true")
+        #expect(light.downloadURL(using: .hfMirrorChina).absoluteString
+            == "https://hf-mirror.com/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf?download=true")
+
+        // Hardware recommender selects 1.5B for 8GB Macs and 4B for 16GB+ Macs
+        let eightGB: UInt64 = 8 * 1_073_741_824
+        let sixteenGB: UInt64 = 16 * 1_073_741_824
+        #expect(RecommendedGGUFModel.recommendedModelForHardware(physicalMemoryBytes: eightGB).id == "qwen2.5-1.5b-instruct")
+        #expect(RecommendedGGUFModel.recommendedModelForHardware(physicalMemoryBytes: sixteenGB).id == "qwen3-4b-instruct-2507")
+    }
+
+    @Test("GGUFFileValidator accepts valid GGUF magic header and rejects HTML/tiny/missing files")
+    func validatesGGUFHeadersAndSizes() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sc-gguf-validator-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let validFile = dir.appendingPathComponent("ok.gguf")
+        var validData = Data(GGUFFileValidator.ggufMagicBytes)
+        validData.append(Data(repeating: 0x01, count: 2048))
+        try validData.write(to: validFile)
+        try GGUFFileValidator.validate(url: validFile, minimumBytes: 1024)
+
+        let htmlFile = dir.appendingPathComponent("error.gguf")
+        try Data("<!DOCTYPE html><html>404 Not Found</html>".utf8)
+            .appendingPadding(to: 2048)
+            .write(to: htmlFile)
+        #expect(throws: GGUFFileValidator.ValidationError.invalidMagicHeader) {
+            try GGUFFileValidator.validate(url: htmlFile, minimumBytes: 1024)
+        }
+
+        let tinyFile = dir.appendingPathComponent("tiny.gguf")
+        try Data(GGUFFileValidator.ggufMagicBytes).write(to: tinyFile)
+        #expect(throws: GGUFFileValidator.ValidationError.fileTooSmall(actualBytes: 4, minimumBytes: 1024)) {
+            try GGUFFileValidator.validate(url: tinyFile, minimumBytes: 1024)
+        }
+
+        let missingFile = dir.appendingPathComponent("does-not-exist.gguf")
+        #expect(throws: GGUFFileValidator.ValidationError.fileMissing) {
+            try GGUFFileValidator.validate(url: missingFile, minimumBytes: 1024)
+        }
+    }
+
+    @Test("SemVerComparer compares release versions including v-prefix and prerelease suffixes")
+    func comparesSemanticVersions() {
+        #expect(SemVerComparer.isNewer(remote: "1.0.1", than: "1.0.0") == true)
+        #expect(SemVerComparer.isNewer(remote: "v1.2.0", than: "1.1.9") == true)
+        #expect(SemVerComparer.isNewer(remote: "2.0.0", than: "1.9.9") == true)
+        #expect(SemVerComparer.isNewer(remote: "1.0.0", than: "1.0.0-beta.1") == true)
+        #expect(SemVerComparer.isNewer(remote: "1.0.0", than: "1.0.0") == false)
+        #expect(SemVerComparer.isNewer(remote: "0.9.9", than: "1.0.0") == false)
+        #expect(SemVerComparer.isNewer(remote: "1.0.0-beta.2", than: "1.0.0") == false)
+    }
+
+    @Test("OnboardingProgressStore persists resume step and completion state in isolated UserDefaults")
+    func persistsOnboardingProgress() {
+        let suiteName = "SentenceCoachTests.Onboarding.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = OnboardingProgressStore(userDefaults: defaults)
+        let initial = store.load()
+        #expect(initial.isCompleted == false)
+        #expect(initial.resumeStep == .intro)
+
+        store.saveResumeStep(.engineAndModel)
+        let mid = store.load()
+        #expect(mid.isCompleted == false)
+        #expect(mid.resumeStep == .engineAndModel)
+
+        store.markCompleted()
+        let finished = store.load()
+        #expect(finished.isCompleted == true)
+        #expect(finished.resumeStep == .intro)
+
+        store.reset()
+        #expect(store.load().isCompleted == false)
+    }
+
+    @Test("ReadingSelection parses meaning and usage/grammar notes and unified HUD marks readingLookup click-through")
+    func readingSelectionParsesStructuredNotes() throws {
+        let word = try #require(ReadingSelection("reschedule"))
+        #expect(word.isWord == true)
+        let parsedWord = word.parseDetail("v. 重新安排；改期\n用法：reschedule the meeting to Friday（把会议改到周五）")
+        #expect(parsedWord.meaning == "v. 重新安排；改期")
+        #expect(parsedWord.note == "reschedule the meeting to Friday（把会议改到周五）")
+
+        let hudReading = CoachHUDSceneState.readingLookup(selection: word, detail: "v. 改期", isLoading: false)
+        #expect(hudReading.ignoresMouseEvents == true)
+        #expect(hudReading.isVisible == true)
+
+        let hudTranslation = CoachHUDSceneState.translation(source: "明天开会", english: "We have a meeting tomorrow.", range: NSRange(location: 0, length: 4))
+        #expect(hudTranslation.ignoresMouseEvents == false)
+    }
+}
+
+private extension Data {
+    func appendingPadding(to minimumLength: Int) -> Data {
+        guard count < minimumLength else { return self }
+        var copy = self
+        copy.append(Data(repeating: 0x20, count: minimumLength - count))
+        return copy
+    }
+}
