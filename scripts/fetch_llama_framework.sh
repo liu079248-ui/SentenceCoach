@@ -1,23 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fetches the official precompiled macOS llama.framework from ggml-org/llama.cpp releases
+# Fetches a pinned official precompiled macOS llama.framework from ggml-org/llama.cpp releases
 # so local developers and GitHub Actions runners can assemble a self-contained SentenceCoach.app
 # without committing large binaries into git.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET_FRAMEWORK="$ROOT_DIR/Frameworks/llama.framework"
-LLAMA_CPP_TAG="${LLAMA_CPP_TAG:-}"
+LLAMA_CPP_TAG="${LLAMA_CPP_TAG:-b12897}"
 
 if [[ -d "$TARGET_FRAMEWORK" && -f "$TARGET_FRAMEWORK/llama" ]]; then
   echo "==> llama.framework already present at $TARGET_FRAMEWORK"
   exit 0
-fi
-
-if [[ -z "$LLAMA_CPP_TAG" ]]; then
-  echo "==> Resolving latest ggml-org/llama.cpp release tag..."
-  LLAMA_CPP_TAG="$(curl -fsSL https://api.github.com/repos/ggml-org/llama.cpp/releases/latest \
-    | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
 fi
 
 ARCHIVE_NAME="llama-${LLAMA_CPP_TAG}-xcframework.zip"

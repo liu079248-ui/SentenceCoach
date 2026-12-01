@@ -49,15 +49,7 @@ let package = Package(
             dependencies: ["SentenceCoachCore"],
             path: "Tests/SentenceCoachTests",
             swiftSettings: [
-                .swiftLanguageMode(.v5),
-                .unsafeFlags(["-F", "/Library/Developer/CommandLineTools/Library/Developer/Frameworks"])
-            ],
-            linkerSettings: [
-                .unsafeFlags([
-                    "-F", "/Library/Developer/CommandLineTools/Library/Developer/Frameworks",
-                    "-Xlinker", "-rpath",
-                    "-Xlinker", "/Library/Developer/CommandLineTools/Library/Developer/Frameworks"
-                ])
+                .swiftLanguageMode(.v5)
             ]
         )
     ]
