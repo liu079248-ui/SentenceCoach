@@ -24,13 +24,19 @@ concurrency:
 jobs:
   build-and-release:
     name: Build, Package DMG & Release
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     permissions:
       contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          sw_vers
+          xcodebuild -version || true
+          swift --version
 
       - name: Resolve release metadata
         id: meta
@@ -136,25 +142,31 @@ jobs:
           set -euo pipefail
           SHA256="$(awk '{print $1}' dist/SentenceCoach.dmg.sha256)"
           NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
-          cat > "${NOTES_FILE}" <<EOF
+          python3 - "${NOTES_FILE}" "${SHA256}" <<'PY'
+          import sys, textwrap
+          notes_path, sha256 = sys.argv[1], sys.argv[2]
+          content = textwrap.dedent(f"""\
           ## 安装方式（macOS 14.0+）
 
           ### 方式一：Homebrew 一键安装（推荐，免 Gatekeeper 弹窗）
-          \`\`\`bash
+          ```bash
           brew tap liu079248-ui/sentencecoach
           brew install --cask sentencecoach
-          \`\`\`
+          ```
 
           ### 方式二：手动下载 DMG
-          1. 下载下方 \`SentenceCoach.dmg\`，双击并将 \`SentenceCoach.app\` 拖入「应用程序」文件夹。
+          1. 下载下方 `SentenceCoach.dmg`，双击并将 `SentenceCoach.app` 拖入「应用程序」文件夹。
           2. 如遇 macOS 首次打开提示无法验证开发者，在终端运行一次：
-             \`\`\`bash
+             ```bash
              xattr -cr /Applications/SentenceCoach.app
-             \`\`\`
+             ```
           3. 首次打开会启动「新手配置向导」，支持在应用内一键下载推荐本地模型（支持国内加速镜像）。
 
-          **SHA-256**: \`${SHA256}\`
-          EOF
+          **SHA-256**: `{sha256}`
+          """)
+          with open(notes_path, "w", encoding="utf-8") as fh:
+              fh.write(content)
+          PY
 
           FLAGS=(--latest)
           if [[ "${IS_PRERELEASE}" == "true" ]]; then

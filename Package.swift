@@ -33,8 +33,7 @@ let package = Package(
                 .linkedFramework("AppKit"),
                 .linkedFramework("Carbon"),
                 .linkedFramework("SwiftUI"),
-                .linkedFramework("ApplicationServices"),
-                .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "FoundationModels"])
+                .linkedFramework("ApplicationServices")
             ]
         ),
         .executableTarget(
