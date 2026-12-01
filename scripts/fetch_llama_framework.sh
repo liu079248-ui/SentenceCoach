@@ -36,8 +36,9 @@ mkdir -p "$ROOT_DIR/Frameworks"
 rm -rf "$TARGET_FRAMEWORK"
 ditto "$MACOS_FRAMEWORK" "$TARGET_FRAMEWORK"
 
-# Sanity-check required CLlamaBridge symbols immediately after download.
-if ! nm -gU "$TARGET_FRAMEWORK/llama" | grep -q "_llama_free_model"; then
+# Sanity-check required CLlamaBridge symbols without triggering SIGPIPE under pipefail.
+nm -gU "$TARGET_FRAMEWORK/llama" > "$TMP_DIR/llama-symbols.txt"
+if ! grep -q "_llama_free_model" "$TMP_DIR/llama-symbols.txt"; then
   echo "Error: extracted llama.framework is missing required symbol _llama_free_model (expected ABI tag b9310)" >&2
   exit 1
 fi
