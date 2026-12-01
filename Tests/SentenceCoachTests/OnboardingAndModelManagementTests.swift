@@ -109,6 +109,14 @@ struct OnboardingAndModelManagementTests {
         let hudTranslation = CoachHUDSceneState.translation(source: "明天开会", english: "We have a meeting tomorrow.", range: NSRange(location: 0, length: 4))
         #expect(hudTranslation.ignoresMouseEvents == false)
     }
+
+    @Test("Bundled llama.framework passes CLlamaBridge dlopen/dlsym ABI check when present")
+    func verifiesBundledLlamaFrameworkABI() {
+        let localFramework = FileManager.default.currentDirectoryPath + "/Frameworks/llama.framework/llama"
+        if FileManager.default.fileExists(atPath: localFramework) {
+            #expect(LlamaGGUFCoachEngine.isFrameworkAvailable == true)
+        }
+    }
 }
 
 private extension Data {

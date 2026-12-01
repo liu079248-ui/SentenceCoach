@@ -64,13 +64,13 @@ jobs:
           echo "is_prerelease=${IS_PRERELEASE}" >> "${GITHUB_OUTPUT}"
           echo "build_number=${GITHUB_RUN_NUMBER}" >> "${GITHUB_OUTPUT}"
 
-      - name: Run unit tests
-        run: swift test --disable-index-store
-
       - name: Fetch llama.framework
         run: |
           chmod +x scripts/fetch_llama_framework.sh scripts/build_app.sh
           ./scripts/fetch_llama_framework.sh
+
+      - name: Run unit tests (including CLlamaBridge ABI check)
+        run: swift test --disable-index-store
 
       - name: Import Developer ID certificate (optional)
         id: signing

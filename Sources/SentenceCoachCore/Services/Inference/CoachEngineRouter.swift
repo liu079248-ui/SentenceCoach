@@ -109,7 +109,11 @@ public final class CoachEngineRouter: ObservableObject {
                 toolbarEngineLabel = "本地混合引擎"
             }
         case .localGGUF:
-            if let gguf = resolvedGGUFModel, let shortGGUF {
+            if !LlamaGGUFCoachEngine.isFrameworkAvailable {
+                activeBackendBanner = "⚠️ 本地推理框架 (llama.framework) 未加载或版本不兼容"
+                compactFooterBanner = "⚠️ 推理框架未加载"
+                toolbarEngineLabel = "本地 GGUF (框架未就绪)"
+            } else if let gguf = resolvedGGUFModel, let shortGGUF {
                 activeBackendBanner = "🦙 本地 GGUF Metal：\(gguf.filename)"
                 compactFooterBanner = "🦙 本地 GGUF (\(shortGGUF))"
                 toolbarEngineLabel = "本地 GGUF (\(shortGGUF))"
