@@ -116,7 +116,9 @@ if renamex_np(staged, published, UInt32(RENAME_EXCL)) != 0 {
         perror("Publishing SentenceCoach.app")
         exit(1)
     }
-    print("==> Previous app preserved at \(staged)")
+    print("==> Swapped previous app contents into \(staged)")
 }
 SWIFT
+rm -rf "$BUILD_DIR"
+rmdir "$DIST_DIR/.backups" 2>/dev/null || true
 echo "==> Done! Packaged: $PUBLISHED_APP"
