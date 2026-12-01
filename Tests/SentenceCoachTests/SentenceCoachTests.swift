@@ -810,6 +810,65 @@ struct BilingualDraftTests {
         #expect(coach.handleShortcut(.escape, on: surface))
         #expect(surface.text == "前。你好。后。")
     }
+
+    @Test("?pinyin and full-width ？pinyin work under Chinese IME English mode and accept Tab / 1 / Cmd+Opt+Return")
+    func pinyinLookupAcceptsShortcutsAcrossIMEs() throws {
+        // Full-width ？pinyin and ASCII ?pinyin both work even when macOS input source is Chinese IME
+        let fullWidth = "We need to ？tuichi the meeting"
+        let fwDraft = try #require(BilingualDraft.detect(in: fullWidth, caret: fullWidth.utf16.count, chineseInput: true))
+        #expect(fwDraft.kind == .pinyin && fwDraft.source == "？tuichi")
+
+        let coach = SentenceCoachCoordinator(
+            engineRouter: CoachEngineRouter(probeSystemBackends: false),
+            overlayController: CoachOverlayPanelController(isHeadless: true)
+        )
+
+        // 1. Accept via Tab under Chinese IME English mode (even with trailing space)
+        let surface1 = MockCoachSurface(text: "We need to ?tuichi ")
+        surface1.usesChineseInput = true
+        let range1 = (surface1.text as NSString).range(of: "?tuichi")
+        let scaffold1 = VocabularyScaffold(
+            chineseTarget: "?tuichi",
+            contextBefore: "We need to ",
+            replaceRangeUTF16: range1,
+            options: [VocabularyPhraseOption(phrase: "postpone", registerTag: "正式邮件", collocationSlot: "", exampleSentence: "")],
+            microTipZh: "Tab 填入译法"
+        )
+        coach.overlayController.present(.mixedLanguage(scaffold: scaffold1, mode: .practice), atCaretRect: .zero)
+        #expect(coach.handleShortcut(.tab, on: surface1) == true)
+        #expect(surface1.text == "We need to postpone ")
+
+        // 2. Accept via Cmd+Opt+Return (.insertTranslation) on full-width ？pinyin
+        let surface2 = MockCoachSurface(text: "I want to ？buhuidedanci")
+        surface2.usesChineseInput = true
+        let range2 = (surface2.text as NSString).range(of: "？buhuidedanci")
+        let scaffold2 = VocabularyScaffold(
+            chineseTarget: "？buhuidedanci",
+            contextBefore: "I want to ",
+            replaceRangeUTF16: range2,
+            options: [VocabularyPhraseOption(phrase: "express", registerTag: "语境译法", collocationSlot: "", exampleSentence: "")],
+            microTipZh: "Tab 填入译法"
+        )
+        coach.overlayController.present(.mixedLanguage(scaffold: scaffold2, mode: .practice), atCaretRect: .zero)
+        #expect(coach.handleShortcut(.insertTranslation, on: surface2) == true)
+        #expect(surface2.text == "I want to express")
+
+        // 3. Multi-word English collocation works under Chinese IME English mode, while single-word pinyin stays quiet
+        let pinyinSurface = MockCoachSurface(text: "woxiang")
+        pinyinSurface.usesChineseInput = true
+        coach.evaluateLiveEditing(on: pinyinSurface)
+        #expect(coach.overlayController.isVisible == false)
+
+        let englishUnderChineseIME = MockCoachSurface(text: "I look forward to see")
+        englishUnderChineseIME.usesChineseInput = true
+        coach.evaluateLiveEditing(on: englishUnderChineseIME)
+        if case .inlineCollocation = coach.overlayController.hudState {
+            #expect(coach.handleShortcut(.tab, on: englishUnderChineseIME) == true)
+            #expect(englishUnderChineseIME.text == "I look forward to seeing")
+        } else {
+            Issue.record("Expected inlineCollocation HUD when typing English under Chinese IME English mode")
+        }
+    }
 }
 
 @Suite("Overlay Focus & IME Safety Tests")

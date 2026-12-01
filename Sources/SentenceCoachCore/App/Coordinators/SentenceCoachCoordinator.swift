@@ -616,10 +616,19 @@ public final class SentenceCoachCoordinator: ObservableObject {
             return
         }
         if surface.usesChineseInput {
-            // Roman letters may be unpublished IME composition. Wait for committed Han text.
-            hideHUD()
-            surface.setInlineGhostHint(nil)
-            return
+            // Under a Chinese IME, a single space-free ASCII word (e.g. "woxiang") may still be
+            // uncommitted pinyin. Once the line contains spaces or English sentence punctuation,
+            // treat it as committed English typed in Chinese IME's English mode so coaching works.
+            let activeLine = preceding.split(whereSeparator: \.isNewline).last.map(String.init) ?? preceding
+            let trimmedLine = activeLine.trimmingCharacters(in: .whitespaces)
+            let looksLikeUncommittedPinyin = !trimmedLine.contains(" ")
+                && !trimmedLine.contains("\t")
+                && trimmedLine.rangeOfCharacter(from: CharacterSet(charactersIn: ".!?")) == nil
+            if looksLikeUncommittedPinyin {
+                hideHUD()
+                surface.setInlineGhostHint(nil)
+                return
+            }
         }
 
         // 1. Check active Manual Self-Fix flows FIRST (keeps card pinned during Chinese/Chinglish backspace & retype!)
@@ -1180,23 +1189,30 @@ public final class SentenceCoachCoordinator: ObservableObject {
     @discardableResult
     public func handleShortcut(_ shortcut: GlobalCoachShortcut, on explicitSurface: CoachTextSurface? = nil) -> Bool {
         if shortcut == .insertTranslation {
-            guard case .translation = overlayController.hudState else { return false }
+            switch overlayController.hudState {
+            case .translation, .mixedLanguage:
+                break
+            default:
+                return false
+            }
         }
         if shortcut == .manualReview {
             return triggerManualReviewNow(on: explicitSurface)
         }
 
-        // Refresh the cached external AX snapshot right before resolving replacement ranges so
-        // Tab / Shift+Tab / 1 / 2 / Cmd+E never silently abort on stale caret offsets.
+        // Refresh external AX snapshot right before applying a shortcut so Tab / Shift+Tab / 1 / 2 / Cmd+E
+        // never abort on stale caret offsets or accidentally hide the HUD due to a transient AX element UUID churn.
+        var activeSurface = explicitSurface
         if !shadowController.isActive,
            NSApp?.isActive != true,
            (explicitSurface == nil || explicitSurface === externalSurface),
            shouldRefreshExternalSnapshot(for: shortcut) {
-            guard let fresh = refreshExternalSurfaceFromFocusedField(),
+            guard let fresh = refreshExternalSurfacePreservingHUD(),
                   hudOwnerSurfaceID == fresh.surfaceIdentifier else { return false }
+            activeSurface = fresh
         }
 
-        guard let surface = explicitSurface ?? currentActiveSurface else { return false }
+        guard let surface = activeSurface ?? currentActiveSurface else { return false }
 
         guard !surface.isIMEComposing() else { return false }
         if shadowController.isActive {
@@ -1226,12 +1242,17 @@ public final class SentenceCoachCoordinator: ObservableObject {
             return true
 
         case .mixedLanguage(let scaffold, _):
-            if scaffold.chineseTarget.hasPrefix("?"), !WritingIntentDetector.containsChineseCharacters(scaffold.chineseTarget) {
-                guard currentDraft(on: surface)?.source == scaffold.chineseTarget,
-                      currentDraft(on: surface)?.range == scaffold.replaceRangeUTF16 else { return false }
+            let isQuestionPinyin = (scaffold.chineseTarget.hasPrefix("?") || scaffold.chineseTarget.hasPrefix("？"))
+                && !WritingIntentDetector.containsChineseCharacters(scaffold.chineseTarget)
+            if isQuestionPinyin, shortcut != .escape {
+                guard resolveVerifiedRange(
+                    preferredRange: scaffold.replaceRangeUTF16,
+                    expectedSubstring: scaffold.chineseTarget,
+                    in: surface.fullText()
+                ) != nil else { return false }
             }
             switch shortcut {
-            case .tab:
+            case .tab, .insertTranslation:
                 acceptVocabularyOption(index: 0, scaffold: scaffold, on: surface)
                 return true
             case .selectOption(let idx) where idx >= 0 && idx < scaffold.options.count:
@@ -1703,6 +1724,29 @@ public final class SentenceCoachCoordinator: ObservableObject {
         externalSurface = nil
     }
 
+    /// Refreshes the focused external AX snapshot in place before executing an overlay shortcut
+    /// without tearing down the active HUD if the host app regenerates an AX element handle.
+    private func refreshExternalSurfacePreservingHUD() -> ExternalAccessibilityTextSurface? {
+        guard isGlobalMonitoringEnabled, isAccessibilityTrusted,
+              let fresh = GlobalAccessibilityBridge.captureFocusedField(
+                ignoringBundleID: Bundle.main.bundleIdentifier,
+                includeEditorFrame: showsFieldMarker && isEventTapActive
+              ) else {
+            return nil
+        }
+        fieldMarker.show(in: fresh.editorScreenFrame)
+        if lastExternalAppName != fresh.applicationName { lastExternalAppName = fresh.applicationName }
+        if let existing = externalSurface,
+           existing.currentSnapshot().processIdentifier == fresh.processIdentifier,
+           existing.currentSnapshot().bundleIdentifier == fresh.bundleIdentifier {
+            existing.updateSnapshot(fresh)
+            return existing
+        }
+        let created = ExternalAccessibilityTextSurface(snapshot: fresh, eventTap: eventTapMonitor)
+        externalSurface = created
+        return created
+    }
+
     private func refreshExternalSurfaceFromFocusedField() -> ExternalAccessibilityTextSurface? {
         guard isGlobalMonitoringEnabled, isAccessibilityTrusted,
               let fresh = GlobalAccessibilityBridge.captureFocusedField(ignoringBundleID: Bundle.main.bundleIdentifier,
@@ -1777,6 +1821,16 @@ public final class SentenceCoachCoordinator: ObservableObject {
             if self.shadowController.isActive { return true }
             if case .readingLookup = self.overlayController.hudState { return false }
             return self.overlayController.isVisible
+        }
+        eventTapMonitor.shouldInterceptCoachingTabUnderChineseIME = { [weak self] in
+            guard let self else { return false }
+            guard self.externalSurface?.isIMEComposing() != true else { return false }
+            switch self.overlayController.hudState {
+            case .mixedLanguage, .inlineCollocation, .sentenceReview:
+                return true
+            case .hidden, .loading, .translation, .readingLookup, .shadowTyping, .toast:
+                return false
+            }
         }
         eventTapMonitor.onShortcut = { [weak self] shortcut in
             guard let self else { return false }

@@ -224,7 +224,9 @@ public struct CoachPopoverView: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
                 Spacer(minLength: 8)
-                Text(scaffold.chineseTarget.hasPrefix("?") ? "Tab 填入首选 · 点选其他译法" : (mode == .practice ? "回退自己敲 / Tab 填入" : "Tab 快速替换"))
+                Text((scaffold.chineseTarget.hasPrefix("?") || scaffold.chineseTarget.hasPrefix("？"))
+                     ? "Tab / ⌘⌥↩ 填入首选 · 点选其他译法"
+                     : (mode == .practice ? "回退自己敲 / Tab 填入" : "Tab 快速替换"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }

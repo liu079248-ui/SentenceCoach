@@ -57,6 +57,13 @@ public final class PracticeTextView: NSTextView {
         if BilingualDraft.usesChineseInput {
             if cmd && !opt && !shift && !ctrl && keyCode == 14,
                onShortcutKey?(.shadowType) == true { return }
+            if !cmd && !opt && !ctrl && keyCode == 48 {
+                let sc: GlobalCoachShortcut = shift ? .shiftTab : .tab
+                if onShortcutKey?(sc) == true { return }
+            }
+            if keyCode == 53, onShortcutKey?(.escape) == true { return }
+            if cmd && !opt && !ctrl && !shift && keyCode == 1,
+               onShortcutKey?(.bookmark) == true { return }
             super.keyDown(with: event)
             return
         }

@@ -20,17 +20,32 @@ struct BilingualDraft: Equatable, Sendable {
         let ns = text as NSString
         guard caret > 0, caret <= ns.length else { return nil }
         let preceding = ns.substring(to: caret)
-        if !chineseInput {
-            guard let token = preceding.range(of: #"(?<![\p{L}\p{N}/?=&])\?[a-zA-ZüÜ]+(?:'[a-zA-ZüÜ]+)*(?=[ \t]|$)[^.!?。！？\n]*$"#, options: .regularExpression)
-            else { return nil }
+
+        // Detect explicit `?pinyin` / `？pinyin` lookup regardless of active keyboard source,
+        // since Chinese speakers often type English under a Chinese IME's English mode.
+        if let token = preceding.range(
+            of: #"(?<![\p{L}\p{N}/?？=&])[?？][a-zA-ZüÜ]+(?:'[a-zA-ZüÜ]+)*(?=[ \t]|$)[^.!?。！？\n]*$"#,
+            options: .regularExpression
+        ) {
             let tail = preceding[token]
             let marker = tail.prefix { !$0.isWhitespace }
-            guard marker.dropFirst().allSatisfy({ $0.isLetter || $0 == "'" }) else { return nil }
-            let range = NSRange(marker.startIndex..<marker.endIndex, in: preceding)
-            let after = ns.substring(from: NSMaxRange(range))
-            guard after.first?.isLetter != true else { return nil }
-            return Self(kind: .pinyin, source: String(marker), range: range,
-                        before: String(preceding[..<token.lowerBound].suffix(160)), after: String(after.prefix(160)))
+            if marker.dropFirst().allSatisfy({ $0.isLetter || $0 == "'" }) {
+                let range = NSRange(marker.startIndex..<marker.endIndex, in: preceding)
+                let after = ns.substring(from: NSMaxRange(range))
+                if after.first?.isLetter != true {
+                    return Self(
+                        kind: .pinyin,
+                        source: String(marker),
+                        range: range,
+                        before: String(preceding[..<token.lowerBound].suffix(160)),
+                        after: String(after.prefix(160))
+                    )
+                }
+            }
+        }
+
+        if !chineseInput {
+            return nil
         }
         func isBoundary(_ i: Int) -> Bool {
             switch ns.character(at: i) {

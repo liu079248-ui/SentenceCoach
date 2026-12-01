@@ -85,6 +85,10 @@ public final class GlobalEventTapMonitor {
     public typealias PasteboardItemSnapshot = [PasteboardRepresentation]
 
     public var shouldInterceptOverlayShortcuts: (@MainActor () -> Bool) = { false }
+    /// True when an active non-preview coaching HUD (such as `?pinyin`, collocation, or sentence
+    /// review) should accept `Tab` / `⇧Tab` / `Esc` / `⌘S` even while the OS input source is a
+    /// Chinese IME in English mode (as long as the IME is not actively composing marked text).
+    public var shouldInterceptCoachingTabUnderChineseIME: (@MainActor () -> Bool) = { false }
     public var isExternalAppFocused: (@MainActor () -> Bool) = { false }
     public var onShortcut: (@MainActor (GlobalCoachShortcut) -> Bool)?
     public var onChineseTypingStarted: (@MainActor () -> Void)?
@@ -451,6 +455,23 @@ public final class GlobalEventTapMonitor {
             if cmd && !opt && !shift && !ctrl && keyCode == 14, shouldInterceptOverlayShortcuts(),
                onShortcut?(.shadowType) == true { return nil }
             if BilingualDraft.usesChineseInput {
+                // Allow Tab / Shift+Tab / Esc / Cmd+S to accept or dismiss non-preview coaching cards
+                // (e.g. `?pinyin` or English review typed under Chinese IME English mode), while
+                // never intercepting 1/2/3/Space/Return so Chinese candidate selection stays native.
+                if shouldInterceptCoachingTabUnderChineseIME() {
+                    if keyCode == 48 && !cmd && !opt && !ctrl {
+                        let shortcut: GlobalCoachShortcut = shift ? .shiftTab : .tab
+                        if onShortcut?(shortcut) == true {
+                            return nil
+                        }
+                    }
+                    if keyCode == 53, onShortcut?(.escape) == true {
+                        return nil
+                    }
+                    if keyCode == 1 && cmd && !opt && !ctrl, onShortcut?(.bookmark) == true {
+                        return nil
+                    }
+                }
                 if !cmd && !ctrl { onChineseTypingStarted?() }
                 onExternalTypingObserved?()
                 return Unmanaged.passUnretained(event)
