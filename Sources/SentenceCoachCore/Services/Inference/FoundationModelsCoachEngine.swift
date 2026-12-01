@@ -184,7 +184,7 @@ private final class FoundationModelsBackend26 {
             to: prompt,
             generating: GeneratedVocabularyScaffoldPayload.self,
             options: GenerationOptions(
-                samplingMode: .greedy,
+                sampling: .greedy,
                 temperature: 0.1,
                 maximumResponseTokens: 260
             )
@@ -232,7 +232,7 @@ private final class FoundationModelsBackend26 {
             to: prompt,
             generating: GeneratedSentenceReviewPayload.self,
             options: GenerationOptions(
-                samplingMode: .greedy,
+                sampling: .greedy,
                 temperature: 0.1,
                 maximumResponseTokens: 240
             )
