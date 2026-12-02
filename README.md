@@ -5,11 +5,14 @@
 <h1 align="center">写句子（SentenceCoach）</h1>
 
 <p align="center">
-  <em>专为中文母语者打造的本地优先 macOS 沉浸式英语写作教练</em>
+  <em>专为中文母语者打造的 100% 离线本地优先 macOS 沉浸式英语写作教练</em>
 </p>
 
 <p align="center">
-  <a href="https://github.com/liu079248-ui/SentenceCoach/releases/latest/download/SentenceCoach.dmg">
+  <a href="https://coach.liuyang.dpdns.org/">
+    <img alt="Official Website" src="https://img.shields.io/badge/Website-coach.liuyang.dpdns.org-16A34A?style=for-the-badge&logo=safari&logoColor=white" />
+  </a>
+  <a href="https://coach.liuyang.dpdns.org/releases/latest/SentenceCoach.dmg">
     <img alt="Download DMG" src="https://img.shields.io/badge/Download-SentenceCoach.dmg-0A84FF?style=for-the-badge&logo=apple&logoColor=white" />
   </a>
 </p>
@@ -56,7 +59,7 @@ brew upgrade --cask sentencecoach
 
 ### 方式二：直接下载安装包（DMG）
 
-1. 前往 [Releases 页面](https://github.com/liu079248-ui/SentenceCoach/releases/latest) 下载最新的 **`SentenceCoach.dmg`**。
+1. 前往 **[写句子官网（高速直链）](https://coach.liuyang.dpdns.org/releases/latest/SentenceCoach.dmg)** 或 [GitHub Releases 页面](https://github.com/liu079248-ui/SentenceCoach/releases/latest) 下载最新的 **`SentenceCoach.dmg`**（[官网交互演示与校验值](https://coach.liuyang.dpdns.org/)）。
 2. 双击打开 DMG，将 **`SentenceCoach.app`** 拖入右侧 **`Applications`（应用程序）** 文件夹。
 3. **首次打开说明**：如果当前版本为未公证的社区免费签名包，macOS 首次打开可能提示“无法验证开发者”或“已损坏”。只需在终端执行一次：
    ```bash
@@ -113,7 +116,7 @@ swift test --disable-index-store
 python3 scripts/build_release_dmg.py --app dist/SentenceCoach.app --output dist/SentenceCoach.dmg
 ```
 
-架构说明、目录边界与发布流程请参阅 [ARCHITECTURE.md](ARCHITECTURE.md)、[SOURCE_LAYOUT.md](SOURCE_LAYOUT.md)、[CONTRIBUTING.md](CONTRIBUTING.md) 与 [RELEASING.md](RELEASING.md)。
+架构说明、目录边界、发布与官网自托管部署流程请参阅 [ARCHITECTURE.md](ARCHITECTURE.md)、[SOURCE_LAYOUT.md](SOURCE_LAYOUT.md)、[CONTRIBUTING.md](CONTRIBUTING.md)、[RELEASING.md](RELEASING.md) 与 [DEPLOY.md](DEPLOY.md)。
 
 ---
 

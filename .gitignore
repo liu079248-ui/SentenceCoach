@@ -13,13 +13,16 @@
 *.gguf
 *.bin
 
-# macOS
+# macOS & Python
 .DS_Store
 .AppleDouble
 .LSOverride
 ._*
+__pycache__/
+*.pyc
 
-# Secrets
+# Secrets & local deployment config
 *.p12
 *.p8
 *.keychain-db
+.deploy.env

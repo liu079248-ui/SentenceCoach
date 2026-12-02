@@ -28,6 +28,10 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      publish: ${{ steps.meta.outputs.publish }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -180,3 +184,71 @@ jobs:
             --notes-file "${NOTES_FILE}" \
             --generate-notes \
             "${FLAGS[@]}"
+
+  sync-release-to-vps:
+    name: Sync Release DMG & Website to VPS
+    needs: build-and-release
+    if: needs.build-and-release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download built DMG artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: SentenceCoach-${{ needs.build-and-release.outputs.version }}
+          path: dist
+
+      - name: Upload DMG, update latest.json, and sync website to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_REMOTE_DIR: ${{ secrets.VPS_REMOTE_DIR }}
+          TAG: ${{ needs.build-and-release.outputs.tag }}
+          VERSION: ${{ needs.build-and-release.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${VPS_HOST}" || -z "${VPS_SSH_KEY}" ]]; then
+            echo "::notice::Skipping VPS sync because VPS_HOST / VPS_SSH_KEY repository secrets are not configured yet."
+            exit 0
+          fi
+
+          USER_NAME="${VPS_USER:-root}"
+          PORT_NUM="${VPS_PORT:-22}"
+          REMOTE_DIR="${VPS_REMOTE_DIR:-/var/www/sentencecoach}"
+          KEEP_RELEASES="3"
+
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "${KEY_FILE}"' EXIT
+          printf '%s\n' "${VPS_SSH_KEY}" > "${KEY_FILE}"
+          chmod 600 "${KEY_FILE}"
+
+          SSH_CMD="ssh -i ${KEY_FILE} -p ${PORT_NUM} -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new"
+          TARGET="${USER_NAME}@${VPS_HOST}"
+
+          ${SSH_CMD} "${TARGET}" "mkdir -p '${REMOTE_DIR}/releases/${TAG}' '${REMOTE_DIR}/site'"
+
+          rsync -az \
+            -e "${SSH_CMD}" \
+            dist/SentenceCoach.dmg \
+            dist/SentenceCoach.dmg.sha256 \
+            "${TARGET}:${REMOTE_DIR}/releases/${TAG}/"
+
+          COMMIT_MSG="$(git log -1 --pretty=%s || true)"
+          RELEASE_NOTES="写句子 SentenceCoach ${TAG}：${COMMIT_MSG:-最新稳定版本发布}"
+          NOTES_B64="$(printf '%s' "${RELEASE_NOTES}" | base64 | tr -d '\n')"
+
+          ${SSH_CMD} "${TARGET}" "python3 - '${REMOTE_DIR}/releases' '${TAG}' '${NOTES_B64}' '${KEEP_RELEASES}'" < scripts/update_remote_manifest.py
+
+          rsync -az --delete \
+            --exclude '.DS_Store' \
+            --exclude '*.swp' \
+            -e "${SSH_CMD}" \
+            website/ \
+            "${TARGET}:${REMOTE_DIR}/site/"
+
+          echo "==> Synced ${TAG} DMG & website to VPS successfully!"

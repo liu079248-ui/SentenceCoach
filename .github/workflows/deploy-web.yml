@@ -1,0 +1,57 @@
+name: Deploy Website to VPS
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "website/**"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-website
+  cancel-in-progress: true
+
+jobs:
+  sync-website:
+    name: Sync website/ to VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sync website via rsync over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_REMOTE_DIR: ${{ secrets.VPS_REMOTE_DIR }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${VPS_HOST}" || -z "${VPS_SSH_KEY}" ]]; then
+            echo "::notice::Skipping VPS sync because VPS_HOST / VPS_SSH_KEY repository secrets are not configured yet."
+            exit 0
+          fi
+
+          USER_NAME="${VPS_USER:-root}"
+          PORT_NUM="${VPS_PORT:-22}"
+          REMOTE_DIR="${VPS_REMOTE_DIR:-/var/www/sentencecoach}"
+
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "${KEY_FILE}"' EXIT
+          printf '%s\n' "${VPS_SSH_KEY}" > "${KEY_FILE}"
+          chmod 600 "${KEY_FILE}"
+
+          SSH_CMD="ssh -i ${KEY_FILE} -p ${PORT_NUM} -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new"
+          ${SSH_CMD} "${USER_NAME}@${VPS_HOST}" "mkdir -p '${REMOTE_DIR}/site'"
+
+          rsync -az --delete \
+            --exclude '.DS_Store' \
+            --exclude '*.swp' \
+            -e "${SSH_CMD}" \
+            website/ \
+            "${USER_NAME}@${VPS_HOST}:${REMOTE_DIR}/site/"
+
+          echo "==> Website synced cleanly to ${USER_NAME}@${VPS_HOST}:${REMOTE_DIR}/site/"

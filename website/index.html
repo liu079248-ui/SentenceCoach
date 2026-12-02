@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>写句子 SentenceCoach — macOS 本地优先沉浸式英语写作教练</title>
+  <meta
+    name="description"
+    content="专为中文母语者打造的免费开源 macOS 英语写作教练。在任意输入框光标旁提供 ?拼音卡词搭桥、中式英语纠偏、句末地道重写、影子跟打与划词解读，100% 本地运行。"
+  />
+  <meta name="theme-color" content="#0a84ff" />
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <!-- Sticky Navigation -->
+  <header class="nav-wrap">
+    <nav class="nav container" aria-label="Primary">
+      <a class="brand" href="#top">
+        <img class="brand-icon" src="assets/icon.png" alt="写句子 SentenceCoach" width="32" height="32" />
+        <span class="brand-text">
+          <strong data-i18n="brand.name">写句子</strong>
+          <span class="brand-sub">SentenceCoach</span>
+        </span>
+      </a>
+
+      <div class="nav-links">
+        <a href="#demo" data-i18n="nav.demo">交互演示</a>
+        <a href="#features" data-i18n="nav.features">核心能力</a>
+        <a href="#engines" data-i18n="nav.engines">本地引擎</a>
+        <a href="#install" data-i18n="nav.install">安装指南</a>
+        <a href="#faq" data-i18n="nav.faq">常见问题</a>
+      </div>
+
+      <div class="nav-actions">
+        <button id="lang-toggle" class="icon-pill" type="button" aria-label="Switch language">
+          <span id="lang-label">EN</span>
+        </button>
+        <button id="theme-toggle" class="icon-pill" type="button" aria-label="Toggle theme" title="Toggle theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"></path>
+          </svg>
+        </button>
+        <a class="nav-gh" href="https://github.com/liu079248-ui/SentenceCoach" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a10.97 10.97 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.8 1.18 1.83 1.18 3.08 0 4.41-2.7 5.39-5.27 5.67.42.36.79 1.07.79 2.16 0 1.56-.01 2.82-.01 3.2 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"></path>
+          </svg>
+        </a>
+        <a class="btn btn-primary btn-sm" href="/releases/latest/SentenceCoach.dmg" data-download-link>
+          <span data-i18n="nav.download">下载</span>
+        </a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero container">
+      <div class="hero-pill">
+        <span class="dot-live" aria-hidden="true"></span>
+        <span data-i18n="hero.badge">macOS 14.0+ · 100% 本地优先 · 免费开源（MIT）</span>
+      </div>
+
+      <h1 class="hero-title" data-i18n="hero.title">
+        敲出每一句地道英文，<br class="br-desktop" />就在你的光标旁。
+      </h1>
+
+      <p class="hero-subtitle" data-i18n="hero.subtitle">
+        不是替你无脑代写的补全工具。写句子常驻 macOS 菜单栏，在你亲手打字的过程中提供
+        <strong>?拼音卡词搭桥</strong>、<strong>中式英语实时纠偏</strong>、<strong>句末地道重写</strong>与<strong>影子跟打内化</strong>——完全在你的 Mac 本地运行，无账号、无订阅、无隐私上传。
+      </p>
+
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" href="/releases/latest/SentenceCoach.dmg" data-download-link>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12m0 0-4-4m4 4 4-4"></path>
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path>
+          </svg>
+          <span data-i18n="hero.downloadCta">下载 macOS 安装包</span>
+          <span class="btn-meta" id="hero-version-pill">v1.0.1</span>
+        </a>
+
+        <button class="cmd-pill" type="button" data-copy="brew tap liu079248-ui/sentencecoach && brew install --cask sentencecoach">
+          <span class="cmd-prompt">$</span>
+          <code>brew install --cask sentencecoach</code>
+          <span class="copy-tag" data-i18n="common.copy">复制</span>
+        </button>
+      </div>
+
+      <div class="hero-meta">
+        <span>macOS 14.0+ (Apple Silicon &amp; Intel)</span>
+        <span class="sep">·</span>
+        <span id="hero-size-meta">~6.1 MB DMG</span>
+        <span class="sep">·</span>
+        <button class="link-btn" id="hero-sha-btn" type="button" data-copy="" title="Copy SHA-256">
+          SHA-256: <code id="hero-sha-short">loading…</code>
+        </button>
+      </div>
+
+      <!-- 2x2 Animated Multi-App Offline Showcase -->
+      <div id="demo" class="showcase-wrap">
+        <div class="showcase-bar">
+          <div class="app-strip">
+            <span class="app-strip-label" data-i18n="demo.worksIn">任意软件输入框直接生效：</span>
+            <span class="app-chip">🤖 Codex / ChatGPT</span>
+            <span class="app-chip">💬 Slack</span>
+            <span class="app-chip">✉️ Mail / Gmail</span>
+            <span class="app-chip">💚 <span data-i18n="demo.app.wechat">微信</span></span>
+            <span class="app-chip">🌐 Chrome / Notion</span>
+            <span class="app-chip">📝 <span data-i18n="demo.app.notes">备忘录</span></span>
+          </div>
+          <div class="offline-pill">
+            <span class="offline-dot" aria-hidden="true"></span>
+            <span data-i18n="demo.offlineBadge">断网离线可用 · 本地模型 0 上传</span>
+          </div>
+        </div>
+
+        <div class="showcase-grid" id="showcase-grid">
+          <!-- Card 1: Codex / ChatGPT Prompt Composer (?pinyin Word Bridge) -->
+          <article class="demo-stage-card" data-scene="bridge">
+            <div class="stage-card-head">
+              <div class="stage-app-id">
+                <span class="app-badge-icon app-icon-ai">✦</span>
+                <strong data-scene-title>Codex / AI 对话输入框</strong>
+                <span class="stage-feat-tag" data-i18n="demo.tab.bridge">?拼音卡词搭桥</span>
+              </div>
+              <div class="mac-toolbar-right">
+                <span class="offline-mini" data-i18n="demo.offlineMini">离线运行</span>
+                <button class="replay-btn" type="button" data-replay="bridge" aria-label="Replay" title="Replay">↻</button>
+              </div>
+            </div>
+
+            <div class="stage-card-body">
+              <!-- Authentic Codex / ChatGPT Rounded Pill Composer -->
+              <div class="composer-ai">
+                <span class="field-pen" title="SentenceCoach Active">✍️</span>
+                <div class="composer-ai-input editor-line" data-editor-line></div>
+                <div class="composer-ai-bar">
+                  <div class="composer-ai-left">
+                    <span class="ai-plus">+</span>
+                    <span class="ai-mode" data-i18n="demo.ai.mode">和 Codex 一起工作</span>
+                  </div>
+                  <div class="composer-ai-right">
+                    <span class="ai-model">GPT · High</span>
+                    <span class="ai-mic" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0M12 19v3"></path></svg>
+                    </span>
+                    <span class="ai-send" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="coach-card" data-coach-card aria-live="polite"></div>
+              <div class="coach-toast" data-toast hidden></div>
+            </div>
+          </article>
+
+          <!-- Card 2: Slack Channel Composer (Zero-Latency Chinglish Fix) -->
+          <article class="demo-stage-card" data-scene="collocation">
+            <div class="stage-card-head">
+              <div class="stage-app-id">
+                <span class="app-badge-icon app-icon-slack">#</span>
+                <strong data-scene-title>Slack · #product-sync</strong>
+                <span class="stage-feat-tag" data-i18n="demo.tab.collocation">中式英语实时纠偏</span>
+              </div>
+              <div class="mac-toolbar-right">
+                <span class="offline-mini" data-i18n="demo.offlineMini">离线运行</span>
+                <button class="replay-btn" type="button" data-replay="collocation" aria-label="Replay" title="Replay">↻</button>
+              </div>
+            </div>
+
+            <div class="stage-card-body">
+              <!-- Authentic Slack Composer -->
+              <div class="composer-slack">
+                <div class="slack-fmt-bar" aria-hidden="true">
+                  <b>B</b><i>I</i><s>S</s><span class="fmt-sep"></span><code>&lt;/&gt;</code><span>≡</span>
+                </div>
+                <div class="composer-slack-mid">
+                  <span class="field-pen" title="SentenceCoach Active">✍️</span>
+                  <div class="editor-line" data-editor-line></div>
+                </div>
+                <div class="slack-bottom-bar">
+                  <div class="slack-tools" aria-hidden="true">
+                    <span>+</span><span>Aa</span><span>☺</span><span>@</span>
+                  </div>
+                  <span class="slack-send-btn" aria-hidden="true">➤</span>
+                </div>
+              </div>
+
+              <div class="coach-card" data-coach-card aria-live="polite"></div>
+              <div class="coach-toast" data-toast hidden></div>
+            </div>
+          </article>
+
+          <!-- Card 3: Mail / Gmail Composer (Sentence Rewrite + Shadow Typing) -->
+          <article class="demo-stage-card" data-scene="rewrite">
+            <div class="stage-card-head">
+              <div class="stage-app-id">
+                <span class="app-badge-icon app-icon-mail">✉</span>
+                <strong data-scene-title>Mail / Gmail 邮件输入框</strong>
+                <span class="stage-feat-tag" data-i18n="demo.tab.rewrite">句末重写 + 影子跟打</span>
+              </div>
+              <div class="mac-toolbar-right">
+                <span class="offline-mini" data-i18n="demo.offlineMini">离线运行</span>
+                <button class="replay-btn" type="button" data-replay="rewrite" aria-label="Replay" title="Replay">↻</button>
+              </div>
+            </div>
+
+            <div class="stage-card-body">
+              <!-- Authentic Email Compose Box -->
+              <div class="composer-mail">
+                <div class="mail-top-rows">
+                  <div class="mail-line"><span>To</span> <span class="mail-chip">alex@acme.com</span></div>
+                  <div class="mail-line"><span>Subject</span> <strong>Re: Performance Review</strong></div>
+                </div>
+                <div class="composer-mail-body">
+                  <span class="field-pen" title="SentenceCoach Active">✍️</span>
+                  <div class="editor-line" data-editor-line></div>
+                </div>
+                <div class="mail-bottom-bar">
+                  <span class="mail-send-btn" data-i18n="demo.mail.send">发送</span>
+                  <div class="mail-tools" aria-hidden="true"><span>A</span><span>📎</span><span>🔗</span></div>
+                </div>
+              </div>
+
+              <div class="coach-card" data-coach-card aria-live="polite"></div>
+              <div class="coach-toast" data-toast hidden></div>
+            </div>
+          </article>
+
+          <!-- Card 4: WeChat Bottom Input Box + Floating Quick Draft -->
+          <article class="demo-stage-card" data-scene="wechat">
+            <div class="stage-card-head">
+              <div class="stage-app-id">
+                <span class="app-badge-icon app-icon-wechat">💬</span>
+                <strong data-scene-title>微信 WeChat 输入框</strong>
+                <span class="stage-feat-tag" data-i18n="demo.wechat.tag">⌥⇧Space 离线英译</span>
+              </div>
+              <div class="mac-toolbar-right">
+                <span class="offline-mini" data-i18n="demo.offlineMini">离线运行</span>
+                <button class="replay-btn" type="button" data-replay="wechat" aria-label="Replay" title="Replay">↻</button>
+              </div>
+            </div>
+
+            <div class="stage-card-body">
+              <!-- Authentic WeChat Input Box -->
+              <div class="composer-wechat">
+                <div class="wx-toolbar" aria-hidden="true">
+                  <span>☺</span><span>📁</span><span>✂️</span><span>💬</span>
+                  <span class="wx-shortcut-tip">⌥⇧Space</span>
+                </div>
+                <div class="composer-wechat-mid">
+                  <div class="editor-line" data-editor-line></div>
+                </div>
+                <div class="wx-bottom-bar">
+                  <span class="wx-send-btn" data-i18n="demo.wechat.send">发送(S)</span>
+                </div>
+              </div>
+
+              <div class="coach-card" data-coach-card aria-live="polite"></div>
+              <div class="coach-toast" data-toast hidden></div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trust / Privacy Strip -->
+    <section class="strip-wrap">
+      <div class="container strip-grid">
+        <div class="strip-item">
+          <strong>100%</strong>
+          <span data-i18n="strip.local">本地推理，数据不出 Mac</span>
+        </div>
+        <div class="strip-item">
+          <strong>0 MB</strong>
+          <span data-i18n="strip.memory">闲置自动卸载显存，后台零负担</span>
+        </div>
+        <div class="strip-item">
+          <strong>$0</strong>
+          <span data-i18n="strip.free">MIT 开源免费，无账号无订阅</span>
+        </div>
+        <div class="strip-item">
+          <strong>macOS 14+</strong>
+          <span data-i18n="strip.compat">原生 SwiftUI，全局跨软件工作</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Bento Grid -->
+    <section id="features" class="section container">
+      <div class="section-head">
+        <span class="eyebrow" data-i18n="features.eyebrow">核心能力</span>
+        <h2 data-i18n="features.title">像母语同事坐在旁边，但从不抢你的键盘</h2>
+        <p data-i18n="features.subtitle">
+          从卡词到落笔，再到复盘内化，所有反馈都收束在光标旁同一张轻巧的非激活悬浮卡里。
+        </p>
+      </div>
+
+      <div class="bento-grid">
+        <article class="bento-card">
+          <div class="bento-icon">💡</div>
+          <h3 data-i18n="feat.1.title">?拼音 / 混输卡词搭桥</h3>
+          <p data-i18n="feat.1.desc">
+            写英文突然卡壳？直接敲 <code>?tuichi</code> 或中文词，停顿 0.35 秒即给出区分语体（日常 Slack / 正式邮件）的地道短语与介词槽位，按 <kbd>Tab</kbd> 填入或自行回退练习。
+          </p>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-icon">⚡</div>
+          <h3 data-i18n="feat.2.title">零延迟中式英语纠偏</h3>
+          <p data-i18n="feat.2.desc">
+            本地确定性规则引擎瞬间捕获 <code>look forward to see</code>、<code>some advices</code>、<code>discuss about</code>、<code>more fast</code> 等高频陷阱，不等大模型、不打断打字节奏。
+          </p>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-icon">✨</div>
+          <h3 data-i18n="feat.3.title">句末词级 Diff + 影子跟打</h3>
+          <p data-i18n="feat.3.desc">
+            敲完句号或按 <kbd>⌥Space</kbd> 弹出红绿词级对比与母语地道版；按 <kbd>⌘E</kbd> 开启幽灵底纹影子跟打，亲手逐字敲亮整句，真正练成肌肉记忆。
+          </p>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-icon">🌐</div>
+          <h3 data-i18n="feat.4.title">中文整句实时英译预览</h3>
+          <p data-i18n="feat.4.desc">
+            中文输入法正常选字不抢焦点，汉字上屏停顿后即在光标旁预览自然英文。可按 <kbd>⌘⌥Return</kbd> 直接替换，或按 <kbd>⌘E</kbd> 照着英文亲手敲一遍。
+          </p>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-icon">📖</div>
+          <h3 data-i18n="feat.5.title">划选英文中文解读（支持 PDF）</h3>
+          <p data-i18n="feat.5.desc">
+            在浏览器、预览 Preview、Chrome PDF、Acrobat、Zotero 中双击单词或拖选英文句，自动合并 PDF 断行与连字符，轻巧展示中文释义与语法点拨。
+          </p>
+        </article>
+
+        <article class="bento-card">
+          <div class="bento-icon">🚀</div>
+          <h3 data-i18n="feat.6.title">全局速写框 + 个人弱点本</h3>
+          <p data-i18n="feat.6.desc">
+            微信等屏蔽辅助功能的软件？按 <kbd>⌥⇧Space</kbd> 唤起悬浮速写框，写完 <kbd>⌘Return</kbd> 自动贴回原窗口。菜单栏自动沉淀高频弱点榜与 <kbd>⌘S</kbd> 好句收藏，一键导出 Markdown。
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Local AI Engines & Privacy -->
+    <section id="engines" class="section container">
+      <div class="section-head">
+        <span class="eyebrow" data-i18n="engines.eyebrow">推理引擎与隐私</span>
+        <h2 data-i18n="engines.title">三种后端自由切换，默认 100% 离线运行</h2>
+        <p data-i18n="engines.subtitle">
+          开箱自带 4 步新手向导，国内用户无需折腾代理即可一键拉取精选本地模型。
+        </p>
+      </div>
+
+      <div class="engine-grid">
+        <article class="engine-card is-featured">
+          <div class="engine-head">
+            <span class="engine-badge" data-i18n="engines.recommended">推荐 · macOS 14+ 全兼容</span>
+            <h3>🦙 <span data-i18n="engines.gguf.title">本地 GGUF（llama.cpp Metal）</span></h3>
+          </div>
+          <p data-i18n="engines.gguf.desc">
+            内置 Apple Metal GPU 加速引擎，应用内一键下载开源模型，原生支持 <strong>Hugging Face 官方源 / 国内加速镜像（hf-mirror.com）</strong>、断点续传与 SHA 校验。
+          </p>
+          <ul class="spec-list">
+            <li data-i18n="engines.gguf.m1">轻量极速版：Qwen2.5-1.5B（~1.1 GB，8GB 内存友好）</li>
+            <li data-i18n="engines.gguf.m2">推荐主力版：Qwen3-4B（~2.5 GB，16GB+ 最佳质量）</li>
+            <li data-i18n="engines.gguf.m3">智能省内存：闲置 5 分钟自动卸载显存至 ~0 MB</li>
+          </ul>
+        </article>
+
+        <article class="engine-card">
+          <div class="engine-head">
+            <span class="engine-badge badge-neutral">macOS 26+</span>
+            <h3>🧠 <span data-i18n="engines.apple.title">Apple FoundationModels</span></h3>
+          </div>
+          <p data-i18n="engines.apple.desc">
+            在支持 Apple Intelligence 的 macOS 26+ 设备上直接调用系统端侧大模型，无需额外下载任何模型权重，真正零体积开箱即用。
+          </p>
+        </article>
+
+        <article class="engine-card">
+          <div class="engine-head">
+            <span class="engine-badge badge-neutral" data-i18n="engines.optional">可选扩展</span>
+            <h3>🌐 <span data-i18n="engines.openai.title">OpenAI 兼容接口</span></h3>
+          </div>
+          <p data-i18n="engines.openai.desc">
+            支持自定义接入本机 Ollama、LM Studio、局域网模型服务或任意 OpenAI 协议接口；仅在你显式启用时才发送当前单句。
+          </p>
+        </article>
+      </div>
+
+      <div class="privacy-box">
+        <div class="privacy-icon" aria-hidden="true">🛡️</div>
+        <div class="privacy-content">
+          <h3 data-i18n="privacy.title">严格的隐私与安全边界</h3>
+          <p data-i18n="privacy.desc">
+            所有密码框与安全输入框（<code>AXSecureTextField</code> 等）均在底层强制跳过，绝不监听、读取或提示。除你主动触发的「模型下载」「检查更新」或显式配置的远程接口外，不发送任何遥测或用户输入数据。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install & Release Info -->
+    <section id="install" class="section container">
+      <div class="section-head">
+        <span class="eyebrow" data-i18n="install.eyebrow">快速安装</span>
+        <h2 data-i18n="install.title">30 秒在你的 Mac 上启动写句子</h2>
+        <p data-i18n="install.subtitle">
+          提供本服务器高速直链 DMG 与 Homebrew Cask 两种安装方式，内置实战练习板无需授权即可先体验。
+        </p>
+      </div>
+
+      <div class="install-grid">
+        <div class="install-card">
+          <div class="install-step-badge" data-i18n="install.opt1.badge">方式一 · 直接下载（推荐）</div>
+          <h3 data-i18n="install.opt1.title">高速直链下载 SentenceCoach.dmg</h3>
+          <ol class="steps-list">
+            <li data-i18n="install.opt1.s1">点击下方按钮下载最新版 <code>SentenceCoach.dmg</code>，双击并将 <strong>写句子</strong> 拖入 <code>Applications</code>（应用程序）。</li>
+            <li data-i18n="install.opt1.s2">若首次打开提示“无法验证开发者”（免费开源自签名包常见提示），在终端执行一次下方命令即可放行：</li>
+          </ol>
+
+          <div class="code-box">
+            <code>xattr -cr /Applications/SentenceCoach.app</code>
+            <button class="copy-mini" type="button" data-copy="xattr -cr /Applications/SentenceCoach.app" data-i18n="common.copy">复制</button>
+          </div>
+
+          <div class="install-actions">
+            <a class="btn btn-primary" href="/releases/latest/SentenceCoach.dmg" data-download-link>
+              <span data-i18n="install.downloadDmg">下载 SentenceCoach.dmg</span>
+              <span class="btn-meta" id="install-version-tag">v1.0.1</span>
+            </a>
+            <a class="btn btn-ghost" href="/releases/latest/SentenceCoach.dmg.sha256" target="_blank" rel="noopener">
+              SHA-256
+            </a>
+          </div>
+        </div>
+
+        <div class="install-card">
+          <div class="install-step-badge" data-i18n="install.opt2.badge">方式二 · 终端一键安装</div>
+          <h3 data-i18n="install.opt2.title">Homebrew Cask（免弹窗提示）</h3>
+          <p class="card-p" data-i18n="install.opt2.desc">
+            如果你平时习惯用 Homebrew 管理 macOS 软件，运行以下两条命令即可一键安装并自动完成放行：
+          </p>
+          <div class="code-box code-box-multi">
+            <pre><code>brew tap liu079248-ui/sentencecoach
+brew install --cask sentencecoach</code></pre>
+            <button class="copy-mini" type="button" data-copy="brew tap liu079248-ui/sentencecoach && brew install --cask sentencecoach" data-i18n="common.copy">复制</button>
+          </div>
+          <p class="card-note" data-i18n="install.opt2.upgrade">
+            后续升级只需运行：<code>brew upgrade --cask sentencecoach</code>
+          </p>
+        </div>
+      </div>
+
+      <!-- Live Release Metadata Card (hydrated from /releases/latest.json) -->
+      <div class="release-panel" id="release-panel">
+        <div class="release-main">
+          <div class="release-meta-row">
+            <span class="release-pill" id="rel-version">v1.0.1</span>
+            <span class="release-date" id="rel-date">—</span>
+            <span class="release-size" id="rel-size">6.1 MB</span>
+            <span class="release-req">macOS 14.0+</span>
+          </div>
+          <p class="release-notes" id="rel-notes" data-i18n="release.defaultNotes">
+            最新稳定版本，包含完整本地 GGUF 引擎支持、PDF 划词解读与全局悬浮速写框。
+          </p>
+          <div class="release-sha-row">
+            <span>SHA-256:</span>
+            <code id="rel-sha">—</code>
+            <button class="copy-mini" id="rel-sha-copy" type="button" data-copy="" data-i18n="common.copy">复制</button>
+          </div>
+        </div>
+        <div class="release-history" id="release-history" hidden>
+          <div class="history-title" data-i18n="release.history">历史存档</div>
+          <ul id="release-history-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Shortcuts & FAQ -->
+    <section id="faq" class="section container">
+      <div class="two-col">
+        <div>
+          <span class="eyebrow" data-i18n="keys.eyebrow">快捷键速查</span>
+          <h2 class="sub-h2" data-i18n="keys.title">双手不离键盘，行云流水</h2>
+          <div class="keys-card">
+            <div class="key-row"><kbd>Tab</kbd><span data-i18n="keys.tab">采纳首选词组 / 句中纠偏 / 替换为句末基础修正</span></div>
+            <div class="key-row"><kbd>⇧ Tab</kbd><span data-i18n="keys.shiftTab">一键替换为「✨ 母语地道版」整句</span></div>
+            <div class="key-row"><kbd>⌘ E</kbd><span data-i18n="keys.cmdE">开启影子跟打模式，逐字敲亮内化表达</span></div>
+            <div class="key-row"><kbd>⌘ ⌥ Return</kbd><span data-i18n="keys.cmdOptEnter">将当前中文句替换为预览的英文译文</span></div>
+            <div class="key-row"><kbd>⌥ Space</kbd><span data-i18n="keys.optSpace">主动触发当前句末复盘与词级对比</span></div>
+            <div class="key-row"><kbd>⌥ ⇧ Space</kbd><span data-i18n="keys.optShiftSpace">随时唤起全局悬浮速写框（微信 / 任意软件）</span></div>
+            <div class="key-row"><kbd>⌘ S</kbd><span data-i18n="keys.cmdS">收藏当前「原句 → 地道版」到个人对照本</span></div>
+            <div class="key-row"><kbd>Esc</kbd><span data-i18n="keys.esc">收起悬浮卡 / 退出影子跟打并还原原句</span></div>
+          </div>
+        </div>
+
+        <div>
+          <span class="eyebrow" data-i18n="faq.eyebrow">常见问题</span>
+          <h2 class="sub-h2" data-i18n="faq.title">使用前你可能想知道</h2>
+          <div class="faq-list">
+            <details open>
+              <summary data-i18n="faq.q1">首次打开提示“无法验证开发者”或“已损坏”怎么办？</summary>
+              <p data-i18n="faq.a1">
+                写句子是完全免费开源的社区项目，暂未购买每年 $99 的 Apple 付费公证证书。在终端执行一次 <code>xattr -cr /Applications/SentenceCoach.app</code>（或使用 Homebrew 安装）即可永久放行，代码全部开源在 GitHub 可随时审计。
+              </p>
+            </details>
+            <details>
+              <summary data-i18n="faq.q2">一定要授予“辅助功能”权限才能用吗？</summary>
+              <p data-i18n="faq.a2">
+                不是必须。内置的「实战写作练习板」无需任何系统权限即可完整体验。只有当你希望在 Slack、Chrome、邮件、备忘录等外部软件中跨应用生效时，才需要在系统设置里授权辅助功能。
+              </p>
+            </details>
+            <details>
+              <summary data-i18n="faq.q3">在微信里为什么无法直接识别输入框？</summary>
+              <p data-i18n="faq.a3">
+                微信等部分软件主动屏蔽了 macOS 辅助功能接口。遇到这类应用时，直接按 <code>⌥ + ⇧ + Space</code> 唤起「全局悬浮速写框」，享受完整搭桥、纠偏和跟打后按 <code>⌘ + Return</code> 自动贴回微信。
+              </p>
+            </details>
+            <details>
+              <summary data-i18n="faq.q4">8GB 内存的 Mac 能流畅跑本地模型吗？</summary>
+              <p data-i18n="faq.a4">
+                完全可以。推荐在应用内选择轻量版 <code>Qwen2.5-1.5B</code>（约 1.1 GB），并且写句子默认开启「智能省内存」：闲置 5 分钟或系统内存紧张时会自动释放模型内存至 ~0 MB，平时后台常驻几乎零开销。
+              </p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/favicon.png" alt="" width="22" height="22" />
+        <span><strong data-i18n="brand.name">写句子</strong> · SentenceCoach</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/liu079248-ui/SentenceCoach" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/liu079248-ui/SentenceCoach/blob/main/USER_GUIDE.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.guide">使用指南</a>
+        <a href="https://github.com/liu079248-ui/SentenceCoach/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+        <a href="/releases/latest.json" target="_blank" rel="noopener">latest.json</a>
+      </div>
+      <div class="footer-copy" data-i18n="footer.note">
+        为中文母语者打造的本地优先 macOS 英语写作教练
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
