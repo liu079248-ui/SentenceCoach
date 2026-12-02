@@ -31,6 +31,7 @@ Sources/
     │   ├── Onboarding/                 # 首次启动分步向导与 SwiftUI 辅助功能授权引导卡片
     │   ├── Overlay/                    # 统一非激活悬浮面板、全部 HUD 卡片视图与输入框标记
     │   ├── Practice/                   # 内置实战写作练习板窗口与自定义 NSTextView
+    │   ├── QuickComposer/              # 全局悬浮速写框（⌥⇧Space，兼容微信及任意无 AX 应用）
     │   └── Settings/                   # 独立设置窗口与共享模型下载目录视图
     └── Resources/                      # SentenceCoach.icns 应用图标资源
 

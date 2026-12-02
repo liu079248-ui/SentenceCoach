@@ -134,6 +134,79 @@ public enum GlobalAccessibilityBridge {
         return normalized == "paste" || normalized == "粘贴"
     }
 
+    /// Result of probing the focused application's Edit > Copy menu item.
+    public enum CopyMenuProbeResult {
+        case enabled(AXUIElement)
+        case disabled
+        case notFound
+    }
+
+    /// Locates the focused application's Edit > Copy menu item (`⌘C` / "Copy" / "拷贝" / "复制")
+    /// and reports whether it is currently enabled. Checking `AXEnabled` before triggering a
+    /// silent PDF clipboard read prevents macOS error beeps when nothing is selected.
+    public static func probeCopyMenuItem(forApplicationPID pid: pid_t) -> CopyMenuProbeResult {
+        guard pid > 0, AXIsProcessTrusted() else { return .notFound }
+        let appElement = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElement, messagingTimeout)
+
+        guard let menuBar = elementAttr(kAXMenuBarAttribute as CFString, on: appElement) else {
+            return .notFound
+        }
+        AXUIElementSetMessagingTimeout(menuBar, messagingTimeout)
+
+        var titleFallback: AXUIElement?
+        for topLevelItem in childElements(of: menuBar) {
+            AXUIElementSetMessagingTimeout(topLevelItem, messagingTimeout)
+            for menu in childElements(of: topLevelItem) {
+                AXUIElementSetMessagingTimeout(menu, messagingTimeout)
+                for item in childElements(of: menu) {
+                    AXUIElementSetMessagingTimeout(item, messagingTimeout)
+                    let cmdChar = stringAttr(kAXMenuItemCmdCharAttribute as CFString, on: item)
+                    let modifiers = intAttr(kAXMenuItemCmdModifiersAttribute as CFString, on: item)
+                    if isCommandCCopyMenuItem(cmdChar: cmdChar, modifiers: modifiers) {
+                        let enabled = boolAttr(kAXEnabledAttribute as CFString, on: item) ?? true
+                        return enabled ? .enabled(item) : .disabled
+                    }
+                    if titleFallback == nil,
+                       let title = stringAttr(kAXTitleAttribute as CFString, on: item),
+                       isLocalizedCopyTitle(title) {
+                        titleFallback = item
+                    }
+                }
+            }
+        }
+        if let item = titleFallback {
+            let enabled = boolAttr(kAXEnabledAttribute as CFString, on: item) ?? true
+            return enabled ? .enabled(item) : .disabled
+        }
+        return .notFound
+    }
+
+    public static func isCommandCCopyMenuItem(cmdChar: String?, modifiers: Int?) -> Bool {
+        guard let cmdChar, cmdChar.uppercased() == "C", let modifiers else {
+            return false
+        }
+        return modifiers == 0
+    }
+
+    public static func isLocalizedCopyTitle(_ title: String) -> Bool {
+        let normalized = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return normalized == "copy" || normalized == "拷贝" || normalized == "复制"
+    }
+
+    /// Returns true if the focused UI element in `pid` is a password or secure text field,
+    /// ensuring clipboard reading fallback never touches sensitive credentials.
+    public static func isFocusedElementProtected(forApplicationPID pid: pid_t) -> Bool {
+        guard pid > 0, AXIsProcessTrusted() else { return false }
+        let appRoot = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appRoot, messagingTimeout)
+        guard let focused = elementAttr(kAXFocusedUIElementAttribute as CFString, on: appRoot) else {
+            return false
+        }
+        let role = stringAttr(kAXRoleAttribute as CFString, on: focused)
+        return isProtected(focused, role: role)
+    }
+
     /// Strips Chromium address-bar inline autocomplete selection (where the browser selects its
     /// own provisional tail from the caret to the end of the field) so it is not treated as a user selection.
     public static func strippingChromiumInlineAutocomplete(
@@ -202,19 +275,39 @@ public enum GlobalAccessibilityBridge {
         enableEnhancedAccessibilityIfNeeded(for: pid)
         let root = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(root, messagingTimeout)
+
+        // 1. Check hit-tested element chain under the mouse release point.
         var hit: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(root, Float(point.x), Float(point.y), &hit) == .success else { return nil }
-        var node = hit
-        for _ in 0..<16 {
-            guard let field = node else { break }
-            let role = stringAttr(kAXRoleAttribute as CFString, on: field)
-            guard !isProtected(field, role: role) else { return nil }
-            if let text = stringAttr(kAXSelectedTextAttribute as CFString, on: field), !text.isEmpty { return text }
-            if let selection = copyOpaqueAttribute("AXSelectedTextMarkerRange" as CFString, on: field),
-               let text = copyOpaqueParameterized("AXStringForTextMarkerRange" as CFString, parameter: selection, on: field) as? String,
-               !text.isEmpty { return text }
-            if role == kAXWindowRole as String { break }
-            node = elementAttr(kAXParentAttribute as CFString, on: field)
+        if AXUIElementCopyElementAtPosition(root, Float(point.x), Float(point.y), &hit) == .success {
+            var node = hit
+            for _ in 0..<16 {
+                guard let field = node else { break }
+                let role = stringAttr(kAXRoleAttribute as CFString, on: field)
+                guard !isProtected(field, role: role) else { return nil }
+                if let text = extractSelectedText(from: field) { return text }
+                if role == kAXWindowRole as String { break }
+                node = elementAttr(kAXParentAttribute as CFString, on: field)
+            }
+        }
+
+        // 2. Fallback to the app's focused UI element (covers Preview.app PDFView and WebAreas
+        //    where hit-testing lands on an outer scroll/group container).
+        if let focused = elementAttr(kAXFocusedUIElementAttribute as CFString, on: root) {
+            let role = stringAttr(kAXRoleAttribute as CFString, on: focused)
+            guard !isProtected(focused, role: role) else { return nil }
+            if let text = extractSelectedText(from: focused) { return text }
+        }
+        return nil
+    }
+
+    private static func extractSelectedText(from element: AXUIElement) -> String? {
+        if let text = stringAttr(kAXSelectedTextAttribute as CFString, on: element), !text.isEmpty {
+            return text
+        }
+        if let selection = copyOpaqueAttribute("AXSelectedTextMarkerRange" as CFString, on: element),
+           let text = copyOpaqueParameterized("AXStringForTextMarkerRange" as CFString, parameter: selection, on: element) as? String,
+           !text.isEmpty {
+            return text
         }
         return nil
     }
@@ -287,6 +380,44 @@ public enum GlobalAccessibilityBridge {
         return CGRect(origin: point, size: size)
     }
 
+    private static let nestedFocusShellTokens: [String] = [
+        "com.openai.codex",
+        "com.anthropic.claudefordesktop",
+        "com.tinyspeck.slackmacgap",
+        "notion.id",
+        "com.microsoft.vscode",
+        "com.todesktop.",
+        "com.bytedance.feishu",
+        "com.larksuite.",
+        "com.hnc.discord",
+        "com.tencent.xinwechat",
+        "com.tencent.qq",
+        "com.alibaba.dingtalk",
+        "md.obsidian",
+        "com.linear",
+        "com.figma.desktop",
+        "com.electron."
+    ]
+
+    private static let containerFocusRoles: Set<String> = [
+        "AXWebArea",
+        kAXWindowRole as String,
+        kAXScrollAreaRole as String,
+        kAXGroupRole as String,
+        kAXUnknownRole as String
+    ]
+
+    /// True when a desktop/Electron/Qt shell hides its nested editable composer behind a
+    /// non-editor container focus element and should fall back to `WebEditorFocusLocator`.
+    public static func shouldUseNestedFocusSearch(bundleIdentifier: String, candidateRole: String?) -> Bool {
+        let lower = bundleIdentifier.lowercased()
+        if nestedFocusShellTokens.contains(where: { lower == $0 || lower.hasPrefix($0) }) {
+            return true
+        }
+        guard let role = candidateRole else { return true }
+        return containerFocusRoles.contains(role)
+    }
+
     private static func resolveFocusedField<Result>(
         ignoringBundleID: String?,
         read: (AXUIElement, String?, NSRunningApplication, Bool) -> Result?
@@ -302,12 +433,12 @@ public enum GlobalAccessibilityBridge {
         let pid = app.processIdentifier
         let bundleID = app.bundleIdentifier ?? ""
         let isCodex = bundleID.lowercased() == "com.openai.codex"
-        if !isCodex { resetFocusSearch() }
         enableEnhancedAccessibilityIfNeeded(for: pid)
 
         let appRoot = AXUIElementCreateApplication(pid)
         let systemRoot = AXUIElementCreateSystemWide()
         var lastCandidate: AXUIElement?
+        var lastCandidateRole: String?
         for root in [systemRoot, appRoot] {
             AXUIElementSetMessagingTimeout(root, messagingTimeout)
             guard let candidate = elementAttr(kAXFocusedUIElementAttribute as CFString, on: root),
@@ -317,6 +448,7 @@ public enum GlobalAccessibilityBridge {
             guard AXUIElementGetPid(candidate, &owner) == .success, owner == pid else { continue }
             AXUIElementSetMessagingTimeout(candidate, messagingTimeout)
             let role = stringAttr(kAXRoleAttribute as CFString, on: candidate)
+            lastCandidateRole = role
             guard !isProtected(candidate, role: role) else {
                 resetFocusSearch()
                 return nil
@@ -325,12 +457,13 @@ public enum GlobalAccessibilityBridge {
             // Only the editor owns draft text and offsets into that draft.
             if isCodex && !isEditor(candidate, role: role) { continue }
             if let result = read(candidate, role, app, isCodex) {
-                if isCodex { resetFocusSearch() }
+                resetFocusSearch()
                 return result
             }
         }
 
-        guard isCodex, let window = elementAttr(kAXFocusedWindowAttribute as CFString, on: appRoot) else {
+        guard shouldUseNestedFocusSearch(bundleIdentifier: bundleID, candidateRole: lastCandidateRole),
+              let window = elementAttr(kAXFocusedWindowAttribute as CFString, on: appRoot) else {
             resetFocusSearch()
             return nil
         }
@@ -349,7 +482,7 @@ public enum GlobalAccessibilityBridge {
         let role = stringAttr(kAXRoleAttribute as CFString, on: field)
         guard AXUIElementGetPid(field, &owner) == .success, owner == pid,
               isEditor(field, role: role), !isProtected(field, role: role) else { return nil }
-        return read(field, role, app, true)
+        return read(field, role, app, isCodex)
     }
 
     private static func snapshot(

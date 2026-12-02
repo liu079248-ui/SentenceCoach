@@ -117,6 +117,38 @@ struct OnboardingAndModelManagementTests {
             #expect(LlamaGGUFCoachEngine.isFrameworkAvailable == true)
         }
     }
+
+    @Test("PDF line-wrap normalization rejoins hyphenated words and unwraps lines while preserving paragraphs")
+    func normalizesPDFReadingText() throws {
+        let raw = "Large lan-\nguage models can opti-\r\n mize daily\nEnglish   writing.\n\nSecond\nparagraph."
+        let cleaned = ReadingSelection.normalizePDFText(raw)
+        #expect(cleaned == "Large language models can optimize daily English writing.\n\nSecond paragraph.")
+
+        let selection = try #require(ReadingSelection("imple-\nmentation"))
+        #expect(selection.text == "implementation")
+        #expect(selection.isWord == true)
+    }
+
+    @Test("GlobalAccessibilityBridge identifies Copy menu items and generalized Electron/Web focus shells")
+    @MainActor
+    func validatesCopyMenuAndNestedFocusShellPolicy() {
+        #expect(GlobalAccessibilityBridge.isCommandCCopyMenuItem(cmdChar: "C", modifiers: 0) == true)
+        #expect(GlobalAccessibilityBridge.isCommandCCopyMenuItem(cmdChar: "c", modifiers: 0) == true)
+        #expect(GlobalAccessibilityBridge.isCommandCCopyMenuItem(cmdChar: "C", modifiers: 1) == false)
+        #expect(GlobalAccessibilityBridge.isLocalizedCopyTitle("Copy") == true)
+        #expect(GlobalAccessibilityBridge.isLocalizedCopyTitle("拷贝") == true)
+        #expect(GlobalAccessibilityBridge.isLocalizedCopyTitle("复制") == true)
+        #expect(GlobalAccessibilityBridge.isLocalizedCopyTitle("Copy Link") == false)
+
+        // Known Electron/Qt/Web shells always allow nested focus search
+        #expect(GlobalAccessibilityBridge.shouldUseNestedFocusSearch(bundleIdentifier: "com.tinyspeck.slackmacgap", candidateRole: "AXTextArea") == true)
+        #expect(GlobalAccessibilityBridge.shouldUseNestedFocusSearch(bundleIdentifier: "com.bytedance.feishu", candidateRole: "AXGroup") == true)
+        #expect(GlobalAccessibilityBridge.shouldUseNestedFocusSearch(bundleIdentifier: "com.tencent.xinWeChat", candidateRole: "AXWindow") == true)
+        #expect(GlobalAccessibilityBridge.shouldUseNestedFocusSearch(bundleIdentifier: "com.apple.Notes", candidateRole: "AXWebArea") == true)
+
+        // Native Cocoa text editors with a direct AXTextArea stay on the zero-cost fast path
+        #expect(GlobalAccessibilityBridge.shouldUseNestedFocusSearch(bundleIdentifier: "com.apple.TextEdit", candidateRole: "AXTextArea") == false)
+    }
 }
 
 private extension Data {

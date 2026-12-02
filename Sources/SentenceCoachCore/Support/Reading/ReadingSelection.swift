@@ -1,7 +1,8 @@
 import Foundation
 
 /// File overview:
-/// Pure domain classifier and prompt builder for mouse-selected English words/sentences.
+/// Pure domain classifier, PDF line-wrap cleaner, and prompt builder for mouse-selected
+/// English words and sentences.
 ///
 /// Kept in `Support/Reading/` with zero AppKit/SwiftUI dependency so both unit tests and
 /// `CoachPopoverView` (through `CoachHUDSceneState.readingLookup`) share the same parsing rules.
@@ -10,7 +11,7 @@ public struct ReadingSelection: Equatable, Sendable {
     public let isWord: Bool
 
     public init?(_ raw: String) {
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = Self.normalizePDFText(raw)
         guard value.utf16.count <= 1500,
               value.range(of: "[A-Za-z]", options: .regularExpression) != nil,
               value.range(of: #"\p{Han}"#, options: .regularExpression) == nil else {
@@ -19,6 +20,45 @@ public struct ReadingSelection: Equatable, Sendable {
         self.text = value
         let bare = value.trimmingCharacters(in: .punctuationCharacters)
         self.isWord = bare.range(of: #"^[A-Za-z]+(?:['’\-][A-Za-z]+)*$"#, options: .regularExpression) != nil
+    }
+
+    /// Cleans hard line wraps and hyphenated line breaks commonly copied from PDF viewers
+    /// (e.g. `"imple-\nmentation"` -> `"implementation"`, `"hello\nworld"` -> `"hello world"`)
+    /// while preserving intentional double-newline paragraph breaks.
+    public static func normalizePDFText(_ raw: String) -> String {
+        var text = raw
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{00AD}", with: "") // soft hyphen
+
+        // 1. Rejoin English words split across PDF line endings with a hyphen (e.g. "opti-\n mization").
+        text = text.replacingOccurrences(
+            of: #"([A-Za-z])-\s*\n\s*([a-z])"#,
+            with: "$1$2",
+            options: .regularExpression
+        )
+
+        // 2. Preserve real paragraph boundaries (\n\n+), then unwrap single PDF line breaks into spaces.
+        let paragraphPlaceholder = "\u{001F}"
+        text = text.replacingOccurrences(
+            of: #"\n[ \t]*\n+"#,
+            with: paragraphPlaceholder,
+            options: .regularExpression
+        )
+        text = text.replacingOccurrences(
+            of: #"[ \t]*\n[ \t]*"#,
+            with: " ",
+            options: .regularExpression
+        )
+        text = text.replacingOccurrences(of: paragraphPlaceholder, with: "\n\n")
+
+        // 3. Collapse runs of horizontal spaces/tabs within each line.
+        text = text.replacingOccurrences(
+            of: #"[ \t]{2,}"#,
+            with: " ",
+            options: .regularExpression
+        )
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public var detailSectionLabel: String {

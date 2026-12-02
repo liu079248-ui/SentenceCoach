@@ -199,6 +199,12 @@ public struct SettingsWindowView: View {
                 )
                 Divider()
                 CoachToggleRow(
+                    title: "PDF / 网页划词兼容模式（无痕剪贴板兜底）",
+                    subtitle: "在预览 Preview、Chrome PDF、Acrobat、Zotero 等未暴露 AX 的阅读器里划选英文时自动读取并还原剪贴板，自动合并 PDF 断行",
+                    isOn: $coachCoordinator.pdfClipboardReadingEnabled
+                )
+                Divider()
+                CoachToggleRow(
                     title: "显示输入框识别标记",
                     subtitle: "在当前已接管的外部输入框右上角显示小巧「写句子」图标（鼠标可点穿）",
                     isOn: $coachCoordinator.showsFieldMarker
@@ -271,6 +277,10 @@ public struct SettingsWindowView: View {
                 shortcutRow(keys: "⌘ + S", desc: "收藏或取消收藏当前「原句 → 母语地道版」到个人对照本")
                 Divider()
                 shortcutRow(keys: "⌥ + Space", desc: "无需句末标点，立即主动发起整句复盘")
+                Divider()
+                shortcutRow(keys: "⌥ + ⇧ + Space", desc: "在微信或任意软件中唤起全局悬浮速写框（支持全套写作教练功能）")
+                Divider()
+                shortcutRow(keys: "⌘ + Return", desc: "在悬浮速写框中完成写作并自动粘贴回原应用")
                 Divider()
                 shortcutRow(keys: "Esc", desc: "关闭当前悬浮提示卡片 / 退出影子跟打并还原原句")
             }

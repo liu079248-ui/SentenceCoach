@@ -91,6 +91,7 @@ public final class GlobalEventTapMonitor {
     public var shouldInterceptCoachingTabUnderChineseIME: (@MainActor () -> Bool) = { false }
     public var isExternalAppFocused: (@MainActor () -> Bool) = { false }
     public var onShortcut: (@MainActor (GlobalCoachShortcut) -> Bool)?
+    public var onToggleQuickComposer: (@MainActor () -> Void)?
     public var onChineseTypingStarted: (@MainActor () -> Void)?
     var onReadingDismiss: (() -> Void)?
     var onReadingGesture: ((CGPoint) -> Void)?
@@ -101,6 +102,7 @@ public final class GlobalEventTapMonitor {
     public static let concealedPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
 
     private static let backspaceKeyCode: CGKeyCode = 0x33
+    private static let cKeyCode: CGKeyCode = 0x08
     private static let vKeyCode: CGKeyCode = 0x09
     private static let postSwallowDelay: TimeInterval = 0.015
     private static let postBackspaceSettleDelay: TimeInterval = 0.035
@@ -330,6 +332,66 @@ public final class GlobalEventTapMonitor {
         return true
     }
 
+    /// Silently captures selected text from apps that do not expose `AXSelectedText`
+    /// (such as Preview PDF, Chrome/Edge PDF viewer, Adobe Acrobat, Zotero, PDF Expert)
+    /// by snapshotting the pasteboard, invoking Copy only if enabled, reading the plain text,
+    /// and restoring the user's original multi-representation clipboard immediately afterward.
+    public func captureSelectedTextViaClipboard(for pid: pid_t) async -> String? {
+        guard AXIsProcessTrusted(),
+              pid > 0,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              !GlobalAccessibilityBridge.isFocusedElementProtected(forApplicationPID: pid) else {
+            return nil
+        }
+
+        // Probe Edit > Copy first: if the app explicitly disables Copy (nothing selected),
+        // bail out immediately so macOS never plays an error beep.
+        let menuProbe = GlobalAccessibilityBridge.probeCopyMenuItem(forApplicationPID: pid)
+        if case .disabled = menuProbe {
+            return nil
+        }
+
+        let pasteboard = NSPasteboard.general
+        let saved = Self.snapshotPasteboard(pasteboard)
+        let beforeCount = pasteboard.changeCount
+
+        var triggeredCopy = false
+        if case .enabled(let copyItem) = menuProbe {
+            triggeredCopy = (AXUIElementPerformAction(copyItem, kAXPressAction as CFString) == .success)
+        }
+        if !triggeredCopy {
+            guard let source = CGEventSource(stateID: .privateState),
+                  let keyDown = CGEvent(keyboardEventSource: source, virtualKey: Self.cKeyCode, keyDown: true),
+                  let keyUp = CGEvent(keyboardEventSource: source, virtualKey: Self.cKeyCode, keyDown: false) else {
+                return nil
+            }
+            keyDown.flags = .maskCommand
+            keyUp.flags = .maskCommand
+            keyDown.setIntegerValueField(.eventSourceUserData, value: Self.syntheticMarker)
+            keyUp.setIntegerValueField(.eventSourceUserData, value: Self.syntheticMarker)
+            suppressedKeyDownCount += 1
+            suppressionExpiry = max(suppressionExpiry, Date().addingTimeInterval(0.35))
+            keyDown.post(tap: .cgAnnotatedSessionEventTap)
+            keyUp.post(tap: .cgAnnotatedSessionEventTap)
+        }
+
+        // Poll briefly for the host app to finish writing the selection to NSPasteboard.
+        var captured: String?
+        for _ in 0..<8 {
+            try? await Task.sleep(nanoseconds: 18_000_000)
+            if pasteboard.changeCount != beforeCount {
+                captured = pasteboard.string(forType: .string)
+                break
+            }
+        }
+
+        // Restore the user's original clipboard right away so our read is invisible.
+        if pasteboard.changeCount != beforeCount {
+            Self.restorePasteboard(saved, to: pasteboard)
+        }
+        return captured
+    }
+
     private func pressPasteMenuItem() -> Bool {
         guard let pid = GlobalAccessibilityBridge.focusedApplicationPID(
             ignoringBundleID: Bundle.main.bundleIdentifier
@@ -436,18 +498,24 @@ public final class GlobalEventTapMonitor {
                 return Unmanaged.passUnretained(event)
             }
 
-            onReadingDismiss?()
-            // Only intercept global events when focused on an external app (our own PracticeWindow handles its own keys directly)
-            guard isExternalAppFocused() else {
-                return Unmanaged.passUnretained(event)
-            }
-
             let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
             let flags = event.flags
             let cmd = flags.contains(.maskCommand)
             let opt = flags.contains(.maskAlternate)
             let shift = flags.contains(.maskShift)
             let ctrl = flags.contains(.maskControl)
+
+            // Global Quick Composer hotkey: Option + Shift + Space (works in WeChat & any app)
+            if opt && shift && !cmd && !ctrl && keyCode == 49 {
+                onToggleQuickComposer?()
+                return nil
+            }
+
+            onReadingDismiss?()
+            // Only intercept remaining global events when focused on an external app (our own windows handle their keys directly)
+            guard isExternalAppFocused() else {
+                return Unmanaged.passUnretained(event)
+            }
 
             if cmd && opt && !shift && !ctrl && keyCode == 36, onShortcut?(.insertTranslation) == true {
                 return nil

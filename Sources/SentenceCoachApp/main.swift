@@ -12,6 +12,7 @@ final class SentenceCoachAppDelegate: NSObject, NSApplicationDelegate {
     let updateService = GitHubReleaseUpdateService()
 
     private var practiceWindowController: PracticeEditorWindowController?
+    private var quickComposerController: QuickComposerPanelController?
     private var statusBarController: StatusBarController?
     private var settingsCoordinator: SettingsCoordinator?
     private var welcomeCoordinator: WelcomeCoordinator?
@@ -33,6 +34,7 @@ final class SentenceCoachAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let practice = PracticeEditorWindowController(coordinator: coordinator)
+        let quickComposer = QuickComposerPanelController(coordinator: coordinator)
         let status = StatusBarController(coordinator: coordinator)
         let settings = SettingsCoordinator(
             coordinator: coordinator,
@@ -44,11 +46,17 @@ final class SentenceCoachAppDelegate: NSObject, NSApplicationDelegate {
             downloadService: modelDownloadService
         )
 
+        coordinator.onToggleQuickComposer = { [weak quickComposer] in
+            quickComposer?.toggle()
+        }
         practice.onOpenWeaknessLedger = { [weak status] in
             _ = status?.openStandaloneLedgerWindow()
         }
         status.onOpenPracticeWindow = { [weak practice] in
             practice?.showAndFocus()
+        }
+        status.onOpenQuickComposer = { [weak quickComposer] in
+            _ = quickComposer?.show()
         }
         status.onOpenSettings = { [weak settings] in
             _ = settings?.show()
@@ -82,6 +90,7 @@ final class SentenceCoachAppDelegate: NSObject, NSApplicationDelegate {
         try? server.start()
 
         self.practiceWindowController = practice
+        self.quickComposerController = quickComposer
         self.statusBarController = status
         self.settingsCoordinator = settings
         self.welcomeCoordinator = welcome
@@ -114,6 +123,7 @@ final class SentenceCoachAppDelegate: NSObject, NSApplicationDelegate {
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "打开实战写作练习板", action: #selector(openPracticeAction), keyEquivalent: "1")
+        appMenu.addItem(withTitle: "打开悬浮速写框 (⌥⇧Space)", action: #selector(openQuickComposerAction), keyEquivalent: "k")
         appMenu.addItem(withTitle: "打开个人弱点本", action: #selector(openLedgerAction), keyEquivalent: "2")
         appMenu.addItem(withTitle: "偏好设置…", action: #selector(openSettingsAction), keyEquivalent: ",")
         appMenu.addItem(withTitle: "新手配置向导…", action: #selector(openWelcomeAction), keyEquivalent: "")
@@ -139,6 +149,10 @@ final class SentenceCoachAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openPracticeAction() {
         practiceWindowController?.showAndFocus()
+    }
+
+    @objc private func openQuickComposerAction() {
+        _ = quickComposerController?.show()
     }
 
     @objc private func openLedgerAction() {

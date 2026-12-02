@@ -13,6 +13,7 @@ public struct CoachMenuBarView: View {
     @ObservedObject private var engineRouter: CoachEngineRouter
 
     public var onOpenPracticeWindow: (() -> Void)?
+    public var onOpenQuickComposer: (() -> Void)?
     public var onOpenSettings: (() -> Void)?
     public var onOpenWelcome: (() -> Void)?
     public var onDismissPopover: (() -> Void)?
@@ -21,6 +22,7 @@ public struct CoachMenuBarView: View {
     public init(
         coordinator: SentenceCoachCoordinator,
         onOpenPracticeWindow: (() -> Void)? = nil,
+        onOpenQuickComposer: (() -> Void)? = nil,
         onOpenSettings: (() -> Void)? = nil,
         onOpenWelcome: (() -> Void)? = nil,
         onDismissPopover: (() -> Void)? = nil,
@@ -30,6 +32,7 @@ public struct CoachMenuBarView: View {
         self.ledger = coordinator.ledgerStore
         self.engineRouter = coordinator.engineRouter
         self.onOpenPracticeWindow = onOpenPracticeWindow
+        self.onOpenQuickComposer = onOpenQuickComposer
         self.onOpenSettings = onOpenSettings
         self.onOpenWelcome = onOpenWelcome
         self.onDismissPopover = onDismissPopover
@@ -295,6 +298,10 @@ public struct CoachMenuBarView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 CoachActionButton(label: "📤 导出复习卡", emphasized: false, action: exportMarkdownReview)
+
+                if let onOpenQuickComposer {
+                    CoachActionButton(label: "⚡ 速写框", emphasized: false, action: onOpenQuickComposer)
+                }
 
                 if let onOpenSettings {
                     CoachActionButton(label: "⚙️ 设置…", emphasized: true, action: onOpenSettings)

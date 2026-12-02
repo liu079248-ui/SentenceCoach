@@ -142,6 +142,12 @@ public final class SentenceCoachCoordinator: ObservableObject {
             if !readingEnabled { dismissReading() }
         }
     }
+    @Published public var pdfClipboardReadingEnabled: Bool = UserDefaults.standard.object(forKey: "SentenceCoach.pdfClipboardReadingEnabled") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(pdfClipboardReadingEnabled, forKey: "SentenceCoach.pdfClipboardReadingEnabled")
+        }
+    }
+    public var onToggleQuickComposer: (() -> Void)?
     private var readingTask: Task<Void, Never>?
     private let fieldMarker = FieldRecognitionMarker()
     @Published public private(set) var isAccessibilityTrusted: Bool = false
@@ -399,11 +405,19 @@ public final class SentenceCoachCoordinator: ObservableObject {
         }
     }
 
+    private weak var quickComposerSurface: CoachTextSurface?
+
     private var currentActiveSurface: CoachTextSurface? {
-        if NSApp?.isActive == true, let practiceSurface {
-            return practiceSurface
+        if NSApp?.isActive == true {
+            if let quickComposerSurface { return quickComposerSurface }
+            if let practiceSurface { return practiceSurface }
         }
         return externalSurface
+    }
+
+    public func activateSurface(_ surface: CoachTextSurface) {
+        self.quickComposerSurface = surface
+        self.activeSurfaceLabel = surface.surfaceDisplayName
     }
 
     public func attachPracticeSurface(_ surface: CoachTextSurface) {
@@ -444,6 +458,9 @@ public final class SentenceCoachCoordinator: ObservableObject {
     /// session owned by `surfaceID` when its window loses key/main focus, closes, miniaturizes,
     /// or the user switches to another application.
     public func handleSurfaceDeactivated(surfaceID: String) {
+        if quickComposerSurface?.surfaceIdentifier == surfaceID {
+            quickComposerSurface = nil
+        }
         let ownsTimers = pendingTimerOwnerSurfaceID == surfaceID || hudOwnerSurfaceID == surfaceID
         if ownsTimers {
             mixedPauseWorkItem?.cancel()
@@ -1778,13 +1795,13 @@ public final class SentenceCoachCoordinator: ObservableObject {
         }
     }
 
-    func readSelection(at point: CGPoint, text: @escaping () -> String?) {
+    func readSelection(at point: CGPoint, text: @escaping () async -> String?) {
         dismissReading()
         guard readingEnabled else { return }
         let anchorRect = CGRect(x: point.x, y: point.y, width: 1, height: 14)
         readingTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 160_000_000)
-            guard !Task.isCancelled, let self, let raw = text(), let selection = ReadingSelection(raw) else { return }
+            guard !Task.isCancelled, let self, let raw = await text(), let selection = ReadingSelection(raw) else { return }
             self.overlayController.present(
                 .readingLookup(selection: selection, detail: "正在解读…", isLoading: true),
                 atCaretRect: anchorRect
@@ -1804,13 +1821,20 @@ public final class SentenceCoachCoordinator: ObservableObject {
     }
 
     private func wireExternalEventTap() {
+        eventTapMonitor.onToggleQuickComposer = { [weak self] in
+            self?.onToggleQuickComposer?()
+        }
         eventTapMonitor.onReadingDismiss = { [weak self] in self?.dismissReading() }
         eventTapMonitor.onReadingGesture = { [weak self] location in
             guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
                   let primary = NSScreen.screens.first else { return }
             let anchor = CGPoint(x: location.x, y: primary.frame.maxY - location.y)
-            self?.readSelection(at: anchor) {
-                GlobalAccessibilityBridge.selectedReadingText(at: location, pid: pid)
+            self?.readSelection(at: anchor) { [weak self] in
+                if let axText = GlobalAccessibilityBridge.selectedReadingText(at: location, pid: pid) {
+                    return axText
+                }
+                guard let self, self.pdfClipboardReadingEnabled else { return nil }
+                return await self.eventTapMonitor.captureSelectedTextViaClipboard(for: pid)
             }
         }
         eventTapMonitor.isExternalAppFocused = {

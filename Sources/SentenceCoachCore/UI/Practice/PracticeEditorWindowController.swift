@@ -18,6 +18,8 @@ public final class PracticeTextView: NSTextView {
     }
 
     public var onShortcutKey: ((GlobalCoachShortcut) -> Bool)?
+    /// Optional hook for Quick Composer commit (`⌘ + Return`).
+    public var onCommitCommandReturn: (() -> Bool)?
     /// Notifies the coordinator whenever macOS IME marked-text composition starts (`true`)
     /// or finishes (`false`), so floating HUDs immediately hide before overlapping the IME bar.
     public var onIMECompositionChanged: ((Bool) -> Void)?
@@ -52,6 +54,8 @@ public final class PracticeTextView: NSTextView {
         let ctrl = flags.contains(.control)
         let keyCode = event.keyCode
 
+        if cmd && !opt && !shift && !ctrl && keyCode == 36,
+           onCommitCommandReturn?() == true { return }
         if cmd && opt && !shift && !ctrl && keyCode == 36,
            onShortcutKey?(.insertTranslation) == true { return }
         if BilingualDraft.usesChineseInput {

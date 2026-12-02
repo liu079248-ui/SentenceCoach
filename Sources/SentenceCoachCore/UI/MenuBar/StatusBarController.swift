@@ -16,6 +16,7 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
     public private(set) var standaloneLedgerWindow: NSWindow?
 
     public var onOpenPracticeWindow: (() -> Void)?
+    public var onOpenQuickComposer: (() -> Void)?
     public var onOpenSettings: (() -> Void)?
     public var onOpenWelcome: (() -> Void)?
     public var onQuitApp: (() -> Void)?
@@ -77,6 +78,10 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
             onOpenPracticeWindow: { [weak self] in
                 self?.closePopover()
                 self?.onOpenPracticeWindow?()
+            },
+            onOpenQuickComposer: { [weak self] in
+                self?.closePopover()
+                self?.onOpenQuickComposer?()
             },
             onOpenSettings: { [weak self] in
                 self?.closePopover()
