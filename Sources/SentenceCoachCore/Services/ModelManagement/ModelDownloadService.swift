@@ -41,7 +41,8 @@ public final class ModelDownloadService: NSObject, ObservableObject {
 
     public init(
         catalog: [RecommendedGGUFModel] = RecommendedGGUFModel.curatedCatalog,
-        managedDirectoryURL: URL? = nil
+        managedDirectoryURL: URL? = nil,
+        probeOnInit: Bool = true
     ) {
         self.catalog = catalog
         if let saved = UserDefaults.standard.string(forKey: Self.mirrorDefaultsKey),
@@ -61,7 +62,9 @@ public final class ModelDownloadService: NSObject, ObservableObject {
             self.managedDirectoryURL = appSupport.appendingPathComponent("SentenceCoach/LlamaRuntime", isDirectory: true)
         }
         super.init()
-        refreshStates()
+        if probeOnInit {
+            refreshStates()
+        }
     }
 
     public func state(for model: RecommendedGGUFModel) -> ModelDownloadState {
@@ -74,6 +77,24 @@ public final class ModelDownloadService: NSObject, ObservableObject {
 
     public func refreshStates() {
         let discovered = Set(LlamaGGUFCoachEngine.discoverModels().map { $0.filename.lowercased() })
+        applyDiscoveredFilenames(discovered)
+    }
+
+    public func refreshStatesAsync() async {
+        let safeDiscovered = await Task.detached(priority: .userInitiated) {
+            Set(LlamaGGUFCoachEngine.discoverNonTCCModels().map { $0.filename.lowercased() })
+        }.value
+        applyDiscoveredFilenames(safeDiscovered)
+
+        let projectDiscovered = await Task.detached(priority: .utility) {
+            Set(LlamaGGUFCoachEngine.discoverProjectRelativeModels().map { $0.filename.lowercased() })
+        }.value
+        if !projectDiscovered.isEmpty {
+            applyDiscoveredFilenames(safeDiscovered.union(projectDiscovered))
+        }
+    }
+
+    private func applyDiscoveredFilenames(_ discovered: Set<String>) {
         for model in catalog {
             if activeTasks[model.id] != nil { continue }
             if case .paused = states[model.id] { continue }

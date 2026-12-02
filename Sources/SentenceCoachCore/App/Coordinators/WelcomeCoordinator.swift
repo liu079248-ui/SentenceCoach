@@ -44,8 +44,11 @@ public final class WelcomeCoordinator: NSObject, ObservableObject, NSWindowDeleg
     @discardableResult
     public func show(initialStep: WelcomeStep = .intro) -> NSWindow {
         coachCoordinator.refreshAccessibilityTrust()
-        coachCoordinator.engineRouter.refreshStatus()
-        downloadService.refreshStates()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.coachCoordinator.engineRouter.refreshStatusAsync()
+            await self.downloadService.refreshStatesAsync()
+        }
         currentStep = initialStep
 
         if let existing = window {

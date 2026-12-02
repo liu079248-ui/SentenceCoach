@@ -153,6 +153,12 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
 
     /// Scans project-local `models/`, SentenceCoach runtime, and LM Studio folders for local `.gguf` files.
     public static func discoverModels() -> [DiscoveredGGUFModel] {
+        mergeModels(discoverNonTCCModels(), discoverProjectRelativeModels())
+    }
+
+    /// Scans directories that never trigger macOS Desktop/Documents/Downloads TCC prompts
+    /// (`SENTENCE_COACH_GGUF_PATH`, app bundle resources, `Application Support/SentenceCoach/LlamaRuntime`, `~/.lmstudio/models`).
+    public static func discoverNonTCCModels() -> [DiscoveredGGUFModel] {
         var candidateDirs: [URL] = []
 
         if let envPath = ProcessInfo.processInfo.environment["SENTENCE_COACH_GGUF_PATH"], !envPath.isEmpty {
@@ -168,9 +174,11 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
             }
         }
 
-        // Prioritize project-local `models/` directories so all project assets stay self-contained.
-        for localDir in projectRelativeModelDirectories() {
-            candidateDirs.append(localDir)
+        let bundleModels = Bundle.main.bundleURL.standardizedFileURL
+            .appendingPathComponent("Contents/Resources/models", isDirectory: true)
+        var isBundleDir = ObjCBool(false)
+        if FileManager.default.fileExists(atPath: bundleModels.path, isDirectory: &isBundleDir), isBundleDir.boolValue {
+            candidateDirs.append(bundleModels)
         }
 
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
@@ -180,6 +188,28 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
         candidateDirs.append(appSupport.appendingPathComponent("SentenceCoach/LlamaRuntime", isDirectory: true))
         candidateDirs.append(home.appendingPathComponent(".lmstudio/models", isDirectory: true))
 
+        return sortModels(scanModelDirectories(candidateDirs))
+    }
+
+    /// Scans project-relative `models/` folders adjacent to the `.app` bundle or working directory.
+    /// Kept separate from `discoverNonTCCModels()` so apps launched from `~/Desktop` or `~/Downloads`
+    /// can finish initial status/runtime setup without waiting on a macOS TCC folder prompt.
+    public static func discoverProjectRelativeModels() -> [DiscoveredGGUFModel] {
+        sortModels(scanModelDirectories(projectRelativeModelDirectories()))
+    }
+
+    public static func mergeModels(_ first: [DiscoveredGGUFModel], _ second: [DiscoveredGGUFModel]) -> [DiscoveredGGUFModel] {
+        var seenPaths = Set<String>()
+        var combined: [DiscoveredGGUFModel] = []
+        for model in first + second {
+            if seenPaths.insert(model.url.standardizedFileURL.path).inserted {
+                combined.append(model)
+            }
+        }
+        return sortModels(combined)
+    }
+
+    private static func scanModelDirectories(_ candidateDirs: [URL]) -> [DiscoveredGGUFModel] {
         var found: [DiscoveredGGUFModel] = []
         var seenPaths = Set<String>()
 
@@ -199,7 +229,7 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
                 }
                 guard fileURL.pathExtension.lowercased() == "gguf",
                       !fileURL.lastPathComponent.lowercased().hasPrefix("mmproj-"),
-                      seenPaths.insert(fileURL.path).inserted
+                      seenPaths.insert(fileURL.standardizedFileURL.path).inserted
                 else {
                     continue
                 }
@@ -214,7 +244,7 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
             }
         }
 
-        return sortModels(found)
+        return found
     }
 
     /// Resolves project-local `models/` directories relative to the `.app` bundle or working directory.

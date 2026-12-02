@@ -55,8 +55,11 @@ public final class SettingsCoordinator: ObservableObject {
             selectedTab = tab
         }
         coordinator.refreshAccessibilityTrust()
-        coordinator.engineRouter.refreshStatus()
-        downloadService.refreshStates()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.coordinator.engineRouter.refreshStatusAsync()
+            await self.downloadService.refreshStatesAsync()
+        }
 
         if let existing = window {
             NSApp.activate(ignoringOtherApps: true)

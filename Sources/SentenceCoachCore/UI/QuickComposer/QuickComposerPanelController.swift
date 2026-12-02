@@ -92,7 +92,15 @@ public final class QuickComposerPanelController: NSObject, NSTextViewDelegate, C
 
     public init(coordinator: SentenceCoachCoordinator) {
         self.coordinator = coordinator
-        self.textView = PracticeTextView(frame: NSRect(x: 0, y: 0, width: 532, height: 84))
+
+        let textStorage = NSTextStorage()
+        let layoutManager = NSLayoutManager()
+        textStorage.addLayoutManager(layoutManager)
+        let textContainer = NSTextContainer(containerSize: NSSize(width: 532, height: CGFloat.greatestFiniteMagnitude))
+        textContainer.widthTracksTextView = true
+        textContainer.lineFragmentPadding = 6
+        layoutManager.addTextContainer(textContainer)
+        self.textView = PracticeTextView(frame: NSRect(x: 0, y: 0, width: 532, height: 84), textContainer: textContainer)
 
         let p = QuickComposerKeyablePanel(
             contentRect: NSRect(origin: .zero, size: Self.panelSize),
@@ -107,7 +115,8 @@ public final class QuickComposerPanelController: NSObject, NSTextViewDelegate, C
         p.hasShadow = true
         p.hidesOnDeactivate = false
         p.level = .floating
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .moveToActiveSpace]
+        // Note: `.canJoinAllSpaces` and `.moveToActiveSpace` are mutually exclusive in AppKit.
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         self.panel = p
 
         super.init()

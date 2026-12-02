@@ -149,6 +149,27 @@ struct OnboardingAndModelManagementTests {
         // Native Cocoa text editors with a direct AXTextArea stay on the zero-cost fast path
         #expect(GlobalAccessibilityBridge.shouldUseNestedFocusSearch(bundleIdentifier: "com.apple.TextEdit", candidateRole: "AXTextArea") == false)
     }
+
+    @Test("QuickComposer panel initializes without mutually exclusive collectionBehavior crash")
+    @MainActor
+    func quickComposerPanelInitializesSafely() {
+        let router = CoachEngineRouter(probeSystemBackends: false)
+        let store = LearningLedgerStore(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("sc-test-\(UUID().uuidString).json"))
+        let coordinator = SentenceCoachCoordinator(engineRouter: router, ledgerStore: store)
+        let controller = QuickComposerPanelController(coordinator: coordinator)
+        let behavior = controller.panel.collectionBehavior
+        #expect(!(behavior.contains(.canJoinAllSpaces) && behavior.contains(.moveToActiveSpace)))
+    }
+
+    @Test("CoachEngineRouter populates status banner via async non-TCC-first refresh")
+    @MainActor
+    func engineRouterAsyncRefreshPopulatesBanner() async {
+        let router = CoachEngineRouter(probeSystemBackends: false)
+        #expect(router.activeBackendBanner.isEmpty)
+        await router.refreshStatusAsync()
+        #expect(!router.activeBackendBanner.isEmpty)
+        #expect(!router.toolbarEngineLabel.isEmpty)
+    }
 }
 
 private extension Data {

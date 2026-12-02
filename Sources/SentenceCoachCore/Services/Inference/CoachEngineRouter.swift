@@ -6,14 +6,14 @@ public final class CoachEngineRouter: ObservableObject {
     @Published public var preferredEngine: CoachEngineKind {
         didSet {
             UserDefaults.standard.set(preferredEngine.rawValue, forKey: Self.preferredEngineKey)
-            refreshStatus()
+            applyStatus(discovered: discoveredGGUFModels)
         }
     }
 
     @Published public var selectedGGUFFilename: String? {
         didSet {
             UserDefaults.standard.set(selectedGGUFFilename, forKey: Self.selectedGGUFKey)
-            refreshStatus()
+            applyStatus(discovered: discoveredGGUFModels)
         }
     }
 
@@ -22,7 +22,7 @@ public final class CoachEngineRouter: ObservableObject {
             if let encoded = try? JSONEncoder().encode(openAIConfig) {
                 UserDefaults.standard.set(encoded, forKey: Self.openAIConfigKey)
             }
-            refreshStatus()
+            applyStatus(discovered: discoveredGGUFModels)
         }
     }
 
@@ -76,11 +76,33 @@ public final class CoachEngineRouter: ObservableObject {
     }
 
     public func refreshStatus() {
+        applyStatus(discovered: LlamaGGUFCoachEngine.discoverModels())
+    }
+
+    /// Runs `.gguf` directory discovery on a background thread in two stages:
+    /// 1) Non-TCC runtime directories (`Application Support/SentenceCoach/LlamaRuntime`, etc.) so
+    ///    the backend banner is populated within milliseconds even if a Desktop/Downloads TCC prompt is pending.
+    /// 2) Project-relative `models/` directories merged in afterward.
+    public func refreshStatusAsync() async {
+        let safeModels = await Task.detached(priority: .userInitiated) {
+            LlamaGGUFCoachEngine.discoverNonTCCModels()
+        }.value
+        applyStatus(discovered: safeModels)
+
+        let projectModels = await Task.detached(priority: .utility) {
+            LlamaGGUFCoachEngine.discoverProjectRelativeModels()
+        }.value
+        if !projectModels.isEmpty {
+            applyStatus(discovered: LlamaGGUFCoachEngine.mergeModels(safeModels, projectModels))
+        }
+    }
+
+    private func applyStatus(discovered: [DiscoveredGGUFModel]) {
         let appleStatus = foundationEngine.availabilityStatus
         isAppleModelAvailable = appleStatus.isAvailable
         appleAvailabilitySummary = appleStatus.summaryText
 
-        discoveredGGUFModels = LlamaGGUFCoachEngine.discoverModels()
+        discoveredGGUFModels = discovered
         let resolvedSelection = Self.resolveSelectedGGUFFilename(
             savedFilename: selectedGGUFFilename,
             discovered: discoveredGGUFModels

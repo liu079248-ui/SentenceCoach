@@ -7,8 +7,12 @@ import SentenceCoachCore
 /// plus the `--ctl` CLI client for live scripted verification and screenshot capture.
 @MainActor
 final class SentenceCoachAppDelegate: NSObject, NSApplicationDelegate {
-    let coordinator = SentenceCoachCoordinator()
-    let modelDownloadService = ModelDownloadService()
+    // Defer filesystem model discovery until after NSApp.run() begins so scanning a
+    // TCC-protected folder (e.g. ~/Desktop/.../models) can never deadlock before UI launch.
+    let coordinator = SentenceCoachCoordinator(
+        engineRouter: CoachEngineRouter(probeSystemBackends: false)
+    )
+    let modelDownloadService = ModelDownloadService(probeOnInit: false)
     let updateService = GitHubReleaseUpdateService()
 
     private var practiceWindowController: PracticeEditorWindowController?
@@ -99,7 +103,17 @@ final class SentenceCoachAppDelegate: NSObject, NSApplicationDelegate {
         let skipOnboarding = CommandLine.arguments.contains("--skip-onboarding")
             || ProcessInfo.processInfo.environment["SENTENCE_COACH_SKIP_ONBOARDING"] == "1"
         if !skipOnboarding {
-            welcome.presentIfNeeded()
+            if !welcome.progressStore.load().isCompleted {
+                welcome.presentIfNeeded()
+            } else {
+                practice.showAndFocus()
+            }
+        }
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.coordinator.engineRouter.refreshStatusAsync()
+            await self.modelDownloadService.refreshStatesAsync()
         }
     }
 
