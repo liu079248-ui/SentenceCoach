@@ -147,6 +147,15 @@ public final class SentenceCoachCoordinator: ObservableObject {
             UserDefaults.standard.set(pdfClipboardReadingEnabled, forKey: "SentenceCoach.pdfClipboardReadingEnabled")
         }
     }
+    @Published public var externalChinesePreviewEnabled: Bool = UserDefaults.standard.object(forKey: "SentenceCoach.externalChinesePreviewEnabled") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(externalChinesePreviewEnabled, forKey: "SentenceCoach.externalChinesePreviewEnabled")
+            if !externalChinesePreviewEnabled, case .translation = overlayController.hudState,
+               hudOwnerSurfaceID == externalSurface?.surfaceIdentifier {
+                hideHUD()
+            }
+        }
+    }
     public var onToggleQuickComposer: (() -> Void)?
     private var readingTask: Task<Void, Never>?
     private let fieldMarker = FieldRecognitionMarker()
@@ -219,6 +228,7 @@ public final class SentenceCoachCoordinator: ObservableObject {
     private static let fieldMarkerKey = "SentenceCoach.showsFieldMarker"
     public static let mixedLanguagePauseSeconds: TimeInterval = 0.36
     public static let pureChineseDraftPauseSeconds: TimeInterval = 0.95
+    public static let externalChinesePreviewPauseSeconds: TimeInterval = 1.6
     public static let sentencePauseSeconds: TimeInterval = 1.0
 
     public init(
@@ -628,7 +638,7 @@ public final class SentenceCoachCoordinator: ObservableObject {
 
         let preceding = nsFull.substring(to: sel.location)
 
-        if let draft = BilingualDraft.detect(in: full, caret: sel.location, chineseInput: surface.usesChineseInput) {
+        if let draft = detectDraft(in: full, caret: sel.location, on: surface) {
             scheduleDraft(draft, on: surface)
             return
         }
@@ -723,7 +733,15 @@ public final class SentenceCoachCoordinator: ObservableObject {
                 }
             }
             do {
-                try await Task.sleep(nanoseconds: 420_000_000)
+                let delaySeconds: TimeInterval
+                if draft.kind == .pinyin {
+                    delaySeconds = 0.42
+                } else if surface is ExternalAccessibilityTextSurface {
+                    delaySeconds = Self.externalChinesePreviewPauseSeconds
+                } else {
+                    delaySeconds = Self.pureChineseDraftPauseSeconds
+                }
+                try await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
                 let state: CoachHUDSceneState
                 if draft.kind == .pinyin, let word = ContextualBilingualLexicon.knownPinyin(draft.source),
                    var scaffold = ContextualBilingualLexicon.matchHighConfidenceScaffold(contextBefore: draft.before,
@@ -755,10 +773,28 @@ public final class SentenceCoachCoordinator: ObservableObject {
         }
     }
 
+    private func detectDraft(in full: String, caret: Int, on surface: CoachTextSurface) -> BilingualDraft? {
+        let isExternal = surface is ExternalAccessibilityTextSurface
+        guard let draft = BilingualDraft.detect(
+            in: full,
+            caret: caret,
+            chineseInput: surface.usesChineseInput,
+            suppressLongChineseDocument: isExternal
+        ) else {
+            return nil
+        }
+        if draft.kind == .sentence && isExternal {
+            guard externalChinesePreviewEnabled, draft.source.count <= 100 else {
+                return nil
+            }
+        }
+        return draft
+    }
+
     private func currentDraft(on surface: CoachTextSurface) -> BilingualDraft? {
         let selection = surface.selectedRangeUTF16()
         guard selection.length == 0 else { return nil }
-        return BilingualDraft.detect(in: surface.fullText(), caret: selection.location, chineseInput: surface.usesChineseInput)
+        return detectDraft(in: surface.fullText(), caret: selection.location, on: surface)
     }
 
     // MARK: - Manual Backspace Self-Fix State Machines (Bug #1 Fix)
@@ -1871,6 +1907,51 @@ public final class SentenceCoachCoordinator: ObservableObject {
         eventTapMonitor.onExternalTypingObserved = { [weak self] in
             self?.scheduleExternalFieldCapture()
         }
+        eventTapMonitor.onExternalPointerOrNavigation = { [weak self] in
+            self?.handleExternalPointerOrNavigation()
+        }
+    }
+
+    /// Invoked on mouse clicks or non-editing keys (arrows, shortcuts) in external apps.
+    /// Cancels pending draft inference, dismisses stale non-reading HUD, and records the focused
+    /// field's current text as baseline so clicking inside an existing Chinese document never
+    /// auto-triggers translation.
+    private func handleExternalPointerOrNavigation() {
+        externalPollWorkItem?.cancel()
+        externalPollWorkItem = nil
+        externalSettlePollWorkItem?.cancel()
+        externalSettlePollWorkItem = nil
+
+        if !shadowController.isActive {
+            mixedPauseWorkItem?.cancel()
+            mixedPauseWorkItem = nil
+            sentencePauseWorkItem?.cancel()
+            sentencePauseWorkItem = nil
+            if activeInferenceOwnerSurfaceID == externalSurface?.surfaceIdentifier {
+                activeInferenceTask?.cancel()
+                engineRouter.cancelInFlight()
+                activeInferenceTask = nil
+                activeInferenceOwnerSurfaceID = nil
+                isInferring = false
+            }
+            if case .readingLookup = overlayController.hudState {
+                // Leave active mouse-selection reading card untouched
+            } else if hudOwnerSurfaceID == externalSurface?.surfaceIdentifier {
+                hideHUD()
+            }
+        }
+
+        // Capture a fresh baseline snapshot shortly after the click/navigation settles
+        // without running `evaluateLiveEditing`.
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.isGlobalMonitoringEnabled, self.isAccessibilityTrusted else { return }
+            if let surface = self.refreshExternalSurfaceFromFocusedField() {
+                self.activeSurfaceLabel = surface.surfaceDisplayName
+                self.lastExternalChineseInput = surface.usesChineseInput
+            }
+        }
+        externalPollWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: item)
     }
 
     private func scheduleExternalFieldCapture() {
@@ -1898,9 +1979,9 @@ public final class SentenceCoachCoordinator: ObservableObject {
             activeSurfaceLabel = surface.surfaceDisplayName
             let sameText = previous?.fieldIdentifier == snap.fieldIdentifier && previous?.fullText == snap.fullText
             let chineseInput = surface.usesChineseInput
-            let inputChanged = lastExternalChineseInput != chineseInput
             lastExternalChineseInput = chineseInput
-            if !sameText || inputChanged || previous?.selectionRangeUTF16 != snap.selectionRangeUTF16 || previous?.hasMarkedText != snap.hasMarkedText {
+            let isFreshShortDraft = previous == nil && snap.fullText.count <= 24
+            if shadowController.isActive || !sameText || isFreshShortDraft {
                 evaluateLiveEditing(on: surface)
             }
             needsSettleRead = sameText || snap.selectionRangeUTF16.length > 0

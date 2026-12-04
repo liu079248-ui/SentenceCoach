@@ -16,7 +16,38 @@ struct BilingualDraft: Equatable, Sendable {
         return languages.contains { $0.lowercased().hasPrefix("zh") }
     }
 
-    static func detect(in text: String, caret: Int, chineseInput: Bool) -> Self? {
+    /// Returns `true` when `text` clearly belongs to a multi-sentence or long-form pure Chinese
+    /// document (e.g., a Word/WPS paper, Chinese report, or long note), where automatic
+    /// Chinese-to-English sentence preview would be intrusive false triggers.
+    static func isLongChineseDocument(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > 120 else { return false }
+
+        var hanziCount = 0
+        var asciiLetterCount = 0
+        var sentenceBoundaryCount = 0
+        for scalar in trimmed.unicodeScalars {
+            let v = scalar.value
+            if (0x4E00...0x9FFF).contains(v) || (0x3400...0x4DBF).contains(v) {
+                hanziCount += 1
+            } else if (0x41...0x5A).contains(v) || (0x61...0x7A).contains(v) {
+                asciiLetterCount += 1
+            } else if v == 10 || v == 13 || v == 0x3002 || v == 0xFF01 || v == 0xFF1F {
+                sentenceBoundaryCount += 1
+            }
+        }
+        guard hanziCount >= 40 else { return false }
+        let letterTotal = max(1, hanziCount + asciiLetterCount)
+        let hanziRatio = Double(hanziCount) / Double(letterTotal)
+        return hanziRatio >= 0.45 && (sentenceBoundaryCount >= 2 || hanziCount >= 90)
+    }
+
+    static func detect(
+        in text: String,
+        caret: Int,
+        chineseInput: Bool,
+        suppressLongChineseDocument: Bool = false
+    ) -> Self? {
         let ns = text as NSString
         guard caret > 0, caret <= ns.length else { return nil }
         let preceding = ns.substring(to: caret)
@@ -45,6 +76,9 @@ struct BilingualDraft: Equatable, Sendable {
         }
 
         if !chineseInput {
+            return nil
+        }
+        if suppressLongChineseDocument && isLongChineseDocument(text) {
             return nil
         }
         func isBoundary(_ i: Int) -> Bool {

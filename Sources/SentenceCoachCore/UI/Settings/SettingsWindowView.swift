@@ -193,6 +193,12 @@ public struct SettingsWindowView: View {
                 )
                 Divider()
                 CoachToggleRow(
+                    title: "输入中文时自动浮现整句英译预览",
+                    subtitle: "在外部短输入框打完中文并停顿 1.6 秒后自动预览英译；长篇中文文档自动静默，鼠标点击与方向键不会误触发",
+                    isOn: $coachCoordinator.externalChinesePreviewEnabled
+                )
+                Divider()
+                CoachToggleRow(
                     title: "鼠标划选英文时显示中文解读",
                     subtitle: "双击英文单词或拖选句子后自动浮现词义与语法点拨",
                     isOn: $coachCoordinator.readingEnabled

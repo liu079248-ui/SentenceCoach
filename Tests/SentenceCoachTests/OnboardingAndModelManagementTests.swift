@@ -170,6 +170,40 @@ struct OnboardingAndModelManagementTests {
         #expect(!router.activeBackendBanner.isEmpty)
         #expect(!router.toolbarEngineLabel.isEmpty)
     }
+
+    @Test("Long Chinese documents suppress auto-translation preview while keeping short drafts and ?pinyin active")
+    @MainActor
+    func antiFalseTriggerGuardsForChineseDocumentsAndNavigation() {
+        let paper = """
+        由自然放置态至干燥态，110°C真空干燥处理引发了孔隙流体的显著脱除，但各分区及不同岩性的响应差异明显（图 11-1）。
+        以代表样品 LQ1H-2 为例，干燥后 A 区与 C 区谱峰显著收缩。从全部样品的分区散点分布来看，所有样品的 A 区信号均大幅落于等值线下方。
+        """
+        #expect(BilingualDraft.isLongChineseDocument(paper) == true)
+        #expect(BilingualDraft.detect(in: paper, caret: paper.utf16.count, chineseInput: true, suppressLongChineseDocument: true) == nil)
+
+        // Short Chinese draft in a chat/email composer still triggers translation preview.
+        let shortDraft = "我想确认一下明天会议的时间"
+        #expect(BilingualDraft.isLongChineseDocument(shortDraft) == false)
+        #expect(BilingualDraft.detect(in: shortDraft, caret: shortDraft.utf16.count, chineseInput: true, suppressLongChineseDocument: true)?.kind == .sentence)
+
+        // Explicit ?pinyin lookup still works even inside a long document.
+        let paperWithPinyin = paper + " ?yanzheng"
+        #expect(BilingualDraft.detect(in: paperWithPinyin, caret: paperWithPinyin.utf16.count, chineseInput: true, suppressLongChineseDocument: true)?.kind == .pinyin)
+
+        // Navigation keys and Command/Control shortcuts must not count as editing keystrokes.
+        #expect(GlobalEventTapMonitor.isEditingKeyEvent(keyCode: 123, flags: []) == false) // Left arrow
+        #expect(GlobalEventTapMonitor.isEditingKeyEvent(keyCode: 126, flags: []) == false) // Up arrow
+        #expect(GlobalEventTapMonitor.isEditingKeyEvent(keyCode: 53, flags: []) == false)  // Escape
+        #expect(GlobalEventTapMonitor.isEditingKeyEvent(keyCode: 1, flags: .maskCommand) == false) // Cmd+S
+        #expect(GlobalEventTapMonitor.isEditingKeyEvent(keyCode: 8, flags: .maskCommand) == false) // Cmd+C
+        #expect(GlobalEventTapMonitor.isEditingKeyEvent(keyCode: 0, flags: []) == true)    // 'a'
+        #expect(GlobalEventTapMonitor.isEditingKeyEvent(keyCode: 49, flags: []) == true)   // Space
+        #expect(GlobalEventTapMonitor.isEditingKeyEvent(keyCode: 51, flags: []) == true)   // Backspace
+
+        // Drag reading threshold and external Chinese preview pause stay calm.
+        #expect(GlobalEventTapMonitor.readingDragMinimumDistance >= 10)
+        #expect(SentenceCoachCoordinator.externalChinesePreviewPauseSeconds >= 1.5)
+    }
 }
 
 private extension Data {

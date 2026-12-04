@@ -97,6 +97,39 @@ public final class GlobalEventTapMonitor {
     var onReadingGesture: ((CGPoint) -> Void)?
     private var mouseDownPoint: CGPoint?
     public var onExternalTypingObserved: (@MainActor () -> Void)?
+    /// Fired when the user clicks or uses navigation/shortcut keys in an external app without editing text.
+    /// Allows refreshing the baseline snapshot & hiding stale HUD without launching auto-translation.
+    public var onExternalPointerOrNavigation: (@MainActor () -> Void)?
+
+    /// Minimum mouse drag distance (in screen points) to count as a deliberate drag-selection gesture,
+    /// avoiding false reading triggers from normal click micro-jitter.
+    public static let readingDragMinimumDistance: CGFloat = 12
+
+    /// Returns `true` only for keyDown events that can actually modify text (letters, digits,
+    /// punctuation, space, return, backspace/forward-delete) rather than pure navigation or shortcuts.
+    public static func isEditingKeyEvent(keyCode: CGKeyCode, flags: CGEventFlags) -> Bool {
+        if flags.contains(.maskCommand) || flags.contains(.maskControl) {
+            return false
+        }
+        // Reject navigation keys (arrows, Home/End/PageUp/PageDown), Escape, Tab, CapsLock, Help, and F-keys.
+        let nonEditingKeyCodes: Set<CGKeyCode> = [
+            48,  // Tab
+            53,  // Escape
+            57,  // Caps Lock
+            64,  // F17
+            79,  // F18
+            80,  // F19
+            90,  // F20
+            96, 97, 98, 99, 100, 101, 103, 105, 106, 107, 109, 111, 113, 118, 120, 122, // F1-F16
+            114, // Help / Insert
+            115, // Home
+            116, // Page Up
+            119, // End
+            121, // Page Down
+            123, 124, 125, 126 // Left, Right, Down, Up arrows
+        ]
+        return !nonEditingKeyCodes.contains(keyCode)
+    }
 
     public static let transientPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     public static let concealedPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
@@ -481,11 +514,12 @@ public final class GlobalEventTapMonitor {
             return Unmanaged.passUnretained(event)
         case .leftMouseUp:
             if isExternalAppFocused(), let start = mouseDownPoint,
-               event.getIntegerValueField(.mouseEventClickState) >= 2 || hypot(start.x - event.location.x, start.y - event.location.y) >= 3 {
+               event.getIntegerValueField(.mouseEventClickState) >= 2
+               || hypot(start.x - event.location.x, start.y - event.location.y) >= Self.readingDragMinimumDistance {
                 onReadingGesture?(event.location)
             }
             mouseDownPoint = nil
-            if isExternalAppFocused() { onExternalTypingObserved?() }
+            if isExternalAppFocused() { onExternalPointerOrNavigation?() }
             return Unmanaged.passUnretained(event)
 
         case .keyDown:
@@ -540,8 +574,12 @@ public final class GlobalEventTapMonitor {
                         return nil
                     }
                 }
-                if !cmd && !ctrl { onChineseTypingStarted?() }
-                onExternalTypingObserved?()
+                if Self.isEditingKeyEvent(keyCode: keyCode, flags: flags) {
+                    onChineseTypingStarted?()
+                    onExternalTypingObserved?()
+                } else {
+                    onExternalPointerOrNavigation?()
+                }
                 return Unmanaged.passUnretained(event)
             }
 
@@ -581,7 +619,11 @@ public final class GlobalEventTapMonitor {
                 }
             }
 
-            onExternalTypingObserved?()
+            if Self.isEditingKeyEvent(keyCode: keyCode, flags: flags) {
+                onExternalTypingObserved?()
+            } else {
+                onExternalPointerOrNavigation?()
+            }
             return Unmanaged.passUnretained(event)
 
         default:
