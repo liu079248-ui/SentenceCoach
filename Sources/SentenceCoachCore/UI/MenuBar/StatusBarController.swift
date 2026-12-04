@@ -8,9 +8,11 @@ import SwiftUI
 public final class StatusBarController: NSObject, NSPopoverDelegate {
     /// Fixed dimensions shared by both the menu bar `NSPopover` and standalone ledger window so
     /// switching tabs or toggling permission hints never resizes the popover or clips the top edge.
-    public static let popoverSize = NSSize(width: 484, height: 548)
+    public static let popoverSize = NSSize(width: 496, height: 590)
 
     public unowned let coordinator: SentenceCoachCoordinator
+    public let downloadService: ModelDownloadService
+    public let updateService: GitHubReleaseUpdateService
     public private(set) var statusItem: NSStatusItem?
     public let popover: NSPopover
     public private(set) var standaloneLedgerWindow: NSWindow?
@@ -26,8 +28,14 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
     private var localKeyDownMonitor: Any?
     private var appResignActiveObserver: NSObjectProtocol?
 
-    public init(coordinator: SentenceCoachCoordinator) {
+    public init(
+        coordinator: SentenceCoachCoordinator,
+        downloadService: ModelDownloadService? = nil,
+        updateService: GitHubReleaseUpdateService? = nil
+    ) {
         self.coordinator = coordinator
+        self.downloadService = downloadService ?? ModelDownloadService(probeOnInit: false)
+        self.updateService = updateService ?? GitHubReleaseUpdateService()
         self.popover = NSPopover()
         super.init()
 
@@ -75,6 +83,8 @@ public final class StatusBarController: NSObject, NSPopoverDelegate {
     private func makeMenuBarRootView(isPopover: Bool) -> CoachMenuBarView {
         CoachMenuBarView(
             coordinator: coordinator,
+            downloadService: downloadService,
+            updateService: updateService,
             onOpenPracticeWindow: { [weak self] in
                 self?.closePopover()
                 self?.onOpenPracticeWindow?()

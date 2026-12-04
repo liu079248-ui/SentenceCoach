@@ -524,14 +524,46 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
         }
     }
 
-    func generateText(instructions: String, input: String, model: DiscoveredGGUFModel) async throws -> String {
+    func generateText(
+        instructions: String,
+        input: String,
+        model: DiscoveredGGUFModel,
+        maxTokens: Int = 280
+    ) async throws -> String {
         let answer = model.isQwenThinkingModel ? "<think>\n\n</think>\n\n" : ""
         let prompt = model.isBaseModel
             ? "\(instructions)\nInput: \(input)\nOutput: "
             : "<|im_start|>system\n\(instructions)<|im_end|>\n<|im_start|>user\n\(input)<|im_end|>\n<|im_start|>assistant\n\(answer)"
+        let clampedTokens = Int32(max(24, min(maxTokens, 512)))
         return try await Task.detached(priority: .userInitiated) {
             try self.ensureLoaded(modelURL: model.url)
-            return try self.runConstrainedGeneration(prompt: prompt, grammar: nil, maxTokens: 400, temperature: 0)
+            return try self.runConstrainedGeneration(prompt: prompt, grammar: nil, maxTokens: clampedTokens, temperature: 0)
+        }.value
+    }
+
+    /// Streams decoded text token-by-token via `cllama_generate_stream` so long reading outputs
+    /// (translation + grammar explanation) display the first line within ~0.3-0.5s.
+    func generateTextStream(
+        instructions: String,
+        input: String,
+        model: DiscoveredGGUFModel,
+        maxTokens: Int = 280,
+        onPartial: @escaping @Sendable (String) -> Void
+    ) async throws -> String {
+        let answer = model.isQwenThinkingModel ? "<think>\n\n</think>\n\n" : ""
+        let prompt = model.isBaseModel
+            ? "\(instructions)\nInput: \(input)\nOutput: "
+            : "<|im_start|>system\n\(instructions)<|im_end|>\n<|im_start|>user\n\(input)<|im_end|>\n<|im_start|>assistant\n\(answer)"
+        let clampedTokens = Int32(max(24, min(maxTokens, 512)))
+        return try await Task.detached(priority: .userInitiated) {
+            try self.ensureLoaded(modelURL: model.url)
+            return try self.runConstrainedGeneration(
+                prompt: prompt,
+                grammar: nil,
+                maxTokens: clampedTokens,
+                temperature: 0,
+                onPartial: onPartial
+            )
         }.value
     }
 
@@ -669,11 +701,78 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
         )
     }
 
+    private final class StreamCallbackBox {
+        let onPartial: @Sendable (String) -> Void
+        var lastEmitTime: CFAbsoluteTime = 0
+        var lastEmittedText: String = ""
+
+        init(onPartial: @escaping @Sendable (String) -> Void) {
+            self.onPartial = onPartial
+        }
+
+        func emitIfReady(buffer: UnsafePointer<CChar>, length: Int) {
+            guard length > 0 else { return }
+            let now = CFAbsoluteTimeGetCurrent()
+            let lastByte = UInt8(bitPattern: buffer[length - 1])
+            let isNewline = (lastByte == 0x0A)
+            guard isNewline || (now - lastEmitTime) >= 0.035 else { return }
+
+            guard let decoded = Self.decodeCompleteUTF8Prefix(buffer: buffer, length: length) else { return }
+            let cleaned = Self.stripThinkPrefix(decoded).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleaned.isEmpty, cleaned != lastEmittedText else { return }
+            lastEmitTime = now
+            lastEmittedText = cleaned
+            onPartial(cleaned)
+        }
+
+        /// Trims any incomplete trailing multi-byte UTF-8 sequence (common mid-character with Chinese tokens)
+        /// so streamed text never flashes replacement characters (``).
+        private static func decodeCompleteUTF8Prefix(buffer: UnsafePointer<CChar>, length: Int) -> String? {
+            var validLength = length
+            // Inspect up to 3 trailing bytes for an incomplete UTF-8 sequence.
+            let scanStart = max(0, length - 4)
+            var i = length - 1
+            while i >= scanStart {
+                let b = UInt8(bitPattern: buffer[i])
+                if (b & 0x80) == 0 {
+                    // Pure ASCII terminator
+                    break
+                } else if (b & 0xC0) == 0xC0 {
+                    // Lead byte of a multi-byte UTF-8 sequence
+                    let expectedLen: Int
+                    if (b & 0xE0) == 0xC0 { expectedLen = 2 }
+                    else if (b & 0xF0) == 0xE0 { expectedLen = 3 }
+                    else if (b & 0xF8) == 0xF0 { expectedLen = 4 }
+                    else { expectedLen = 1 }
+                    if length - i < expectedLen {
+                        validLength = i
+                    }
+                    break
+                }
+                i -= 1
+            }
+            guard validLength > 0 else { return nil }
+            let rawBytes = UnsafeRawBufferPointer(start: buffer, count: validLength)
+            return String(decoding: rawBytes, as: UTF8.self)
+        }
+
+        private static func stripThinkPrefix(_ text: String) -> String {
+            if let endRange = text.range(of: "</think>") {
+                return String(text[endRange.upperBound...])
+            }
+            if text.hasPrefix("<think>") {
+                return ""
+            }
+            return text
+        }
+    }
+
     private func runConstrainedGeneration(
         prompt: String,
         grammar: String?,
         maxTokens: Int32,
-        temperature: Float
+        temperature: Float,
+        onPartial: (@Sendable (String) -> Void)? = nil
     ) throws -> String {
         condition.lock()
         guard !isShuttingDown, let h = handle else {
@@ -718,19 +817,46 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
         var outBuf = [CChar](repeating: 0, count: 8192)
         var errBuf = [CChar](repeating: 0, count: 512)
 
-        let nBytes = cllama_generate(
-            h,
-            prompt,
-            grammar,
-            maxTokens,
-            temperature,
-            20,
-            0.9,
-            &outBuf,
-            Int32(outBuf.count),
-            &errBuf,
-            Int32(errBuf.count)
-        )
+        let nBytes: Int32
+        if let onPartial {
+            let box = StreamCallbackBox(onPartial: onPartial)
+            let callback: cllama_stream_callback_t = { textPtr, textLen, userData in
+                guard let textPtr, let userData, textLen > 0 else { return }
+                let streamBox = Unmanaged<StreamCallbackBox>.fromOpaque(userData).takeUnretainedValue()
+                streamBox.emitIfReady(buffer: textPtr, length: Int(textLen))
+            }
+            nBytes = withExtendedLifetime(box) {
+                cllama_generate_stream(
+                    h,
+                    prompt,
+                    grammar,
+                    maxTokens,
+                    temperature,
+                    20,
+                    0.9,
+                    &outBuf,
+                    Int32(outBuf.count),
+                    &errBuf,
+                    Int32(errBuf.count),
+                    callback,
+                    Unmanaged.passUnretained(box).toOpaque()
+                )
+            }
+        } else {
+            nBytes = cllama_generate(
+                h,
+                prompt,
+                grammar,
+                maxTokens,
+                temperature,
+                20,
+                0.9,
+                &outBuf,
+                Int32(outBuf.count),
+                &errBuf,
+                Int32(errBuf.count)
+            )
+        }
         if nBytes < 0 {
             let err = String(cString: errBuf)
             throw NSError(domain: "LlamaGGUFCoachEngine", code: 4, userInfo: [NSLocalizedDescriptionKey: err])

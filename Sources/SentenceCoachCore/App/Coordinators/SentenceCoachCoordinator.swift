@@ -142,6 +142,18 @@ public final class SentenceCoachCoordinator: ObservableObject {
             if !readingEnabled { dismissReading() }
         }
     }
+    @Published public var readingTranslationMode: ReadingTranslationMode = {
+        if let raw = UserDefaults.standard.string(forKey: "SentenceCoach.readingTranslationMode"),
+           let parsed = ReadingTranslationMode(rawValue: raw) {
+            return parsed
+        }
+        return .translationOnly
+    }() {
+        didSet {
+            UserDefaults.standard.set(readingTranslationMode.rawValue, forKey: "SentenceCoach.readingTranslationMode")
+        }
+    }
+    @Published public var menuBarSettingsSubTab: Int = 0
     @Published public var pdfClipboardReadingEnabled: Bool = UserDefaults.standard.object(forKey: "SentenceCoach.pdfClipboardReadingEnabled") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(pdfClipboardReadingEnabled, forKey: "SentenceCoach.pdfClipboardReadingEnabled")
@@ -1826,6 +1838,7 @@ public final class SentenceCoachCoordinator: ObservableObject {
         guard readingTask != nil else { return }
         readingTask?.cancel()
         readingTask = nil
+        engineRouter.cancelInFlight()
         if case .readingLookup = overlayController.hudState {
             overlayController.hide()
         }
@@ -1835,18 +1848,37 @@ public final class SentenceCoachCoordinator: ObservableObject {
         dismissReading()
         guard readingEnabled else { return }
         let anchorRect = CGRect(x: point.x, y: point.y, width: 1, height: 14)
+        let currentMode = readingTranslationMode
         readingTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 160_000_000)
+            try? await Task.sleep(nanoseconds: 140_000_000)
             guard !Task.isCancelled, let self, let raw = await text(), let selection = ReadingSelection(raw) else { return }
+            let loadingHint = currentMode == .translationOnly ? "正在极速翻译…" : "正在流式解读…"
             self.overlayController.present(
-                .readingLookup(selection: selection, detail: "正在解读…", isLoading: true),
+                .readingLookup(selection: selection, detail: loadingHint, isLoading: true),
                 atCaretRect: anchorRect
             )
             let detail: String
             do {
-                detail = try await self.engineRouter.explainSelection(selection)
+                let streamHandler: (@MainActor (String) -> Void)?
+                if currentMode == .translationWithGrammar {
+                    streamHandler = { [weak self] partial in
+                        guard let self, self.readingTask != nil, !Task.isCancelled else { return }
+                        self.overlayController.present(
+                            .readingLookup(selection: selection, detail: partial, isLoading: true),
+                            atCaretRect: anchorRect
+                        )
+                    }
+                } else {
+                    streamHandler = nil
+                }
+                detail = try await self.engineRouter.explainSelection(
+                    selection,
+                    mode: currentMode,
+                    onPartial: streamHandler
+                )
             } catch {
-                detail = "暂时无法解读。请在「设置 → 推理引擎与模型」检查当前模型是否可用。"
+                guard !Task.isCancelled else { return }
+                detail = "暂时无法解读。请在菜单栏「⚙️ 设置 → 引擎与模型」检查当前模型是否可用。"
             }
             guard !Task.isCancelled else { return }
             self.overlayController.present(

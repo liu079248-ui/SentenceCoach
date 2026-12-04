@@ -200,9 +200,28 @@ public struct SettingsWindowView: View {
                 Divider()
                 CoachToggleRow(
                     title: "鼠标划选英文时显示中文解读",
-                    subtitle: "双击英文单词或拖选句子后自动浮现词义与语法点拨",
+                    subtitle: "双击英文单词或拖选句子后自动浮现中文释义/译文",
                     isOn: $coachCoordinator.readingEnabled
                 )
+                if coachCoordinator.readingEnabled {
+                    HStack(spacing: 8) {
+                        Text("划词输出模式")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("划词输出模式", selection: $coachCoordinator.readingTranslationMode) {
+                            ForEach(ReadingTranslationMode.allCases) { mode in
+                                Text(mode.shortLabel).tag(mode)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 220)
+                    }
+                    Text(coachCoordinator.readingTranslationMode.subtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
                 Divider()
                 CoachToggleRow(
                     title: "PDF / 网页划词兼容模式（无痕剪贴板兜底）",

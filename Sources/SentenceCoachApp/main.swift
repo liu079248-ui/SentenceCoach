@@ -39,7 +39,11 @@ final class SentenceCoachAppDelegate: NSObject, NSApplicationDelegate {
 
         let practice = PracticeEditorWindowController(coordinator: coordinator)
         let quickComposer = QuickComposerPanelController(coordinator: coordinator)
-        let status = StatusBarController(coordinator: coordinator)
+        let status = StatusBarController(
+            coordinator: coordinator,
+            downloadService: modelDownloadService,
+            updateService: updateService
+        )
         let settings = SettingsCoordinator(
             coordinator: coordinator,
             downloadService: modelDownloadService,

@@ -70,6 +70,19 @@ public final class FoundationModelsCoachEngine {
         throw Self.unavailableError(availabilityStatus.summaryText)
     }
 
+    func generateTextStream(
+        instructions: String,
+        input: String,
+        onPartial: @escaping @Sendable (String) -> Void
+    ) async throws -> String {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            return try await backend.generateTextStream(instructions: instructions, input: input, onPartial: onPartial)
+        }
+        #endif
+        throw Self.unavailableError(availabilityStatus.summaryText)
+    }
+
     public func generateVocabularyScaffold(
         contextBefore: String,
         chineseWord: String,
@@ -151,6 +164,27 @@ private final class FoundationModelsBackend26 {
         }
         let session = LanguageModelSession(model: model, instructions: instructions)
         return try await session.respond(to: input).content
+    }
+
+    func generateTextStream(
+        instructions: String,
+        input: String,
+        onPartial: @escaping @Sendable (String) -> Void
+    ) async throws -> String {
+        guard availabilityStatus.isAvailable else {
+            throw FoundationModelsCoachEngine.unavailableError(availabilityStatus.summaryText)
+        }
+        let session = LanguageModelSession(model: model, instructions: instructions)
+        var latest = ""
+        let stream = session.streamResponse(to: input)
+        for try await snapshot in stream {
+            let content = snapshot.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !content.isEmpty && content != latest {
+                latest = content
+                onPartial(content)
+            }
+        }
+        return latest
     }
 
     func generateVocabularyScaffold(

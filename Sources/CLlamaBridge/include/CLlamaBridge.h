@@ -24,6 +24,9 @@ CLlamaHandle *cllama_create(
 
 void cllama_destroy(CLlamaHandle *handle);
 
+/// Callback invoked with the accumulated UTF-8 output buffer after each decoded token.
+typedef void (*cllama_stream_callback_t)(const char *text, int32_t text_len, void *user_data);
+
 /// Generates text from `prompt`, optionally constrained by a GBNF `grammar_str` (with root rule `"root"`).
 /// Returns number of UTF-8 bytes written to `out_buf` (>= 0), or -1 on error.
 int32_t cllama_generate(
@@ -38,6 +41,24 @@ int32_t cllama_generate(
     int32_t out_buf_len,
     char *err_buf,
     int32_t err_buf_len
+);
+
+/// Same as `cllama_generate`, additionally invoking `on_token` with the accumulated UTF-8 buffer
+/// after each decoded token so UI overlays can stream partial translations live.
+int32_t cllama_generate_stream(
+    CLlamaHandle *handle,
+    const char *prompt,
+    const char *grammar_str,
+    int32_t max_tokens,
+    float temperature,
+    int32_t top_k,
+    float top_p,
+    char *out_buf,
+    int32_t out_buf_len,
+    char *err_buf,
+    int32_t err_buf_len,
+    cllama_stream_callback_t on_token,
+    void *user_data
 );
 
 /// Requests cooperative cancellation of any in-flight `cllama_generate` call on `handle`.

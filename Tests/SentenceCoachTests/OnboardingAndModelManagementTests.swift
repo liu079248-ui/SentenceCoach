@@ -204,6 +204,24 @@ struct OnboardingAndModelManagementTests {
         #expect(GlobalEventTapMonitor.readingDragMinimumDistance >= 10)
         #expect(SentenceCoachCoordinator.externalChinesePreviewPauseSeconds >= 1.5)
     }
+
+    @Test("Reading translation mode separates fast pure-translation prompts from grammar-with-streaming prompts")
+    func readingTranslationModesAndTokenBudgets() throws {
+        let word = try #require(ReadingSelection("volatilization"))
+        let sentence = try #require(ReadingSelection("Heating and drying led to volatilization losses of capillary-bound oil."))
+
+        let wordFast = word.instructions(for: .translationOnly)
+        let wordGrammar = word.instructions(for: .translationWithGrammar)
+        #expect(!wordFast.contains("用法："))
+        #expect(wordGrammar.contains("用法："))
+        #expect(word.recommendedMaxTokens(for: .translationOnly) < word.recommendedMaxTokens(for: .translationWithGrammar))
+
+        let sentenceFast = sentence.instructions(for: .translationOnly)
+        let sentenceGrammar = sentence.instructions(for: .translationWithGrammar)
+        #expect(!sentenceFast.contains("语法："))
+        #expect(sentenceGrammar.contains("语法："))
+        #expect(sentence.recommendedMaxTokens(for: .translationOnly) < sentence.recommendedMaxTokens(for: .translationWithGrammar))
+    }
 }
 
 private extension Data {

@@ -406,6 +406,38 @@ int32_t cllama_generate(
     char *err_buf,
     int32_t err_buf_len
 ) {
+    return cllama_generate_stream(
+        handle,
+        prompt,
+        grammar_str,
+        max_tokens,
+        temperature,
+        top_k,
+        top_p,
+        out_buf,
+        out_buf_len,
+        err_buf,
+        err_buf_len,
+        NULL,
+        NULL
+    );
+}
+
+int32_t cllama_generate_stream(
+    CLlamaHandle *handle,
+    const char *prompt,
+    const char *grammar_str,
+    int32_t max_tokens,
+    float temperature,
+    int32_t top_k,
+    float top_p,
+    char *out_buf,
+    int32_t out_buf_len,
+    char *err_buf,
+    int32_t err_buf_len,
+    cllama_stream_callback_t on_token,
+    void *user_data
+) {
     if (!handle || !prompt || !out_buf || out_buf_len <= 1) {
         write_err(err_buf, err_buf_len, "Invalid generation arguments.");
         return -1;
@@ -602,36 +634,42 @@ int32_t cllama_generate(
                 memcpy(out_buf + written, piece, (size_t)plen);
                 written += plen;
                 out_buf[written] = '\0';
+                if (on_token) {
+                    on_token(out_buf, written, user_data);
+                }
             }
             // Early stop once the first JSON object `{...}` anywhere in `out_buf` closes,
             // even if the model prefixed markdown fences like ```json.
-            int32_t first_brace = 0;
-            while (first_brace < written && out_buf[first_brace] != '{') {
-                first_brace++;
-            }
-            if (first_brace < written) {
-                int depth = 0;
-                bool in_str = false;
-                bool esc = false;
-                for (int32_t k = first_brace; k < written; ++k) {
-                    char c = out_buf[k];
-                    if (in_str) {
-                        if (esc) { esc = false; }
-                        else if (c == '\\') { esc = true; }
-                        else if (c == '"') { in_str = false; }
-                    } else {
-                        if (c == '"') in_str = true;
-                        else if (c == '{') depth++;
-                        else if (c == '}') {
-                            depth--;
-                            if (depth == 0) {
-                                step = limit; // stop cleanly at closed JSON object
-                                break;
+            // Skip JSON early-stop when streaming plain-text reading translations (`on_token != NULL` and no grammar).
+            if (!on_token || (grammar_str && grammar_str[0])) {
+                int32_t first_brace = 0;
+                while (first_brace < written && out_buf[first_brace] != '{') {
+                    first_brace++;
+                }
+                if (first_brace < written) {
+                    int depth = 0;
+                    bool in_str = false;
+                    bool esc = false;
+                    for (int32_t k = first_brace; k < written; ++k) {
+                        char c = out_buf[k];
+                        if (in_str) {
+                            if (esc) { esc = false; }
+                            else if (c == '\\') { esc = true; }
+                            else if (c == '"') { in_str = false; }
+                        } else {
+                            if (c == '"') in_str = true;
+                            else if (c == '{') depth++;
+                            else if (c == '}') {
+                                depth--;
+                                if (depth == 0) {
+                                    step = limit; // stop cleanly at closed JSON object
+                                    break;
+                                }
                             }
                         }
                     }
+                    if (step >= limit) break;
                 }
-                if (step >= limit) break;
             }
         }
 

@@ -159,13 +159,24 @@ public struct CoachPopoverView: View {
     // MARK: - Mouse Selection English Reading Card
 
     private func readingLookupCard(selection: ReadingSelection, detail: String, isLoading: Bool) -> some View {
+        let isPlaceholder = detail.isEmpty
+            || detail == "正在解读…"
+            || detail == "正在极速翻译…"
+            || detail == "正在流式解读…"
         let parsed = selection.parseDetail(detail)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text(selection.isWord ? "📖 划词释义" : "📖 划句精读")
+                Text(selection.isWord ? "📖 划词释义" : "📖 划句翻译")
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
                 CoachTagBadge("EN → 中", tint: .purple)
+                if isLoading && !isPlaceholder {
+                    ProgressView()
+                        .controlSize(.mini)
+                    Text("生成中…")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 6)
                 Text("单击别处收起")
                     .font(.system(size: 10.5))
@@ -179,7 +190,7 @@ public struct CoachPopoverView: View {
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if isLoading {
+            if isLoading && isPlaceholder {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)

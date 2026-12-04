@@ -42,6 +42,8 @@ public final class CoachEngineRouter: ObservableObject {
     private static let preferredEngineKey = "SentenceCoach.preferredEngine"
     private static let selectedGGUFKey = "SentenceCoach.selectedGGUFFilename"
     private static let openAIConfigKey = "SentenceCoach.openAIConfig"
+    private var readingResultCache: [(key: String, value: String)] = []
+    private static let maxReadingCacheEntries = 40
     public init(probeSystemBackends: Bool = true) {
         if let raw = UserDefaults.standard.string(forKey: Self.preferredEngineKey),
            let kind = CoachEngineKind(rawValue: raw) {
@@ -430,18 +432,66 @@ public final class CoachEngineRouter: ObservableObject {
     }
 
     func renderDraft(_ draft: BilingualDraft) async throws -> BilingualDraft.Translation {
-        try await generateText(instructions: draft.instructions, input: draft.prompt, parse: BilingualDraft.translation(from:))
+        try await generateText(
+            instructions: draft.instructions,
+            input: draft.prompt,
+            maxTokens: draft.kind == .pinyin ? 80 : 180,
+            parse: BilingualDraft.translation(from:)
+        )
     }
 
-    func explainSelection(_ selection: ReadingSelection) async throws -> String {
-        try await generateText(instructions: selection.instructions, input: selection.text) { raw in
-            let result = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !result.isEmpty else { throw CocoaError(.coderValueNotFound) }
-            return result
+    func explainSelection(
+        _ selection: ReadingSelection,
+        mode: ReadingTranslationMode = .translationWithGrammar,
+        onPartial: (@MainActor (String) -> Void)? = nil
+    ) async throws -> String {
+        let cacheKey = "\(mode.rawValue)|\(selection.text)"
+        if let hit = readingResultCache.first(where: { $0.key == cacheKey }) {
+            return hit.value
+        }
+
+        let instructions = selection.instructions(for: mode)
+        let maxTokens = selection.recommendedMaxTokens(for: mode)
+        let shouldStream = (mode == .translationWithGrammar) && (onPartial != nil)
+
+        let resolved: String
+        if shouldStream, let onPartial {
+            resolved = try await generateTextStream(
+                instructions: instructions,
+                input: selection.text,
+                maxTokens: maxTokens,
+                onPartial: onPartial
+            )
+        } else {
+            resolved = try await generateText(
+                instructions: instructions,
+                input: selection.text,
+                maxTokens: maxTokens
+            ) { raw in
+                let result = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !result.isEmpty else { throw CocoaError(.coderValueNotFound) }
+                return result
+            }
+        }
+
+        cacheReadingResult(key: cacheKey, value: resolved)
+        return resolved
+    }
+
+    private func cacheReadingResult(key: String, value: String) {
+        readingResultCache.removeAll { $0.key == key }
+        readingResultCache.append((key: key, value: value))
+        if readingResultCache.count > Self.maxReadingCacheEntries {
+            readingResultCache.removeFirst(readingResultCache.count - Self.maxReadingCacheEntries)
         }
     }
 
-    private func generateText<T>(instructions: String, input: String, parse: (String) throws -> T) async throws -> T {
+    private func generateText<T>(
+        instructions: String,
+        input: String,
+        maxTokens: Int = 280,
+        parse: (String) throws -> T
+    ) async throws -> T {
         for backend in executionOrder() {
             try Task.checkCancellation()
             do {
@@ -452,11 +502,72 @@ public final class CoachEngineRouter: ObservableObject {
                     raw = try await foundationEngine.generateText(instructions: instructions, input: input)
                 case .localGGUF:
                     guard let model = resolvedGGUFModel else { continue }
-                    raw = try await ggufEngine.generateText(instructions: instructions, input: input, model: model)
+                    raw = try await ggufEngine.generateText(
+                        instructions: instructions,
+                        input: input,
+                        model: model,
+                        maxTokens: maxTokens
+                    )
                 case .openAICompatible:
-                    raw = try await openAIEngine.generateText(instructions: instructions, input: input, config: openAIConfig)
+                    raw = try await openAIEngine.generateText(
+                        instructions: instructions,
+                        input: input,
+                        config: openAIConfig,
+                        maxTokens: maxTokens
+                    )
                 }
                 return try parse(raw)
+            } catch {
+                try Task.checkCancellation()
+            }
+        }
+        throw CocoaError(.featureUnsupported)
+    }
+
+    private func generateTextStream(
+        instructions: String,
+        input: String,
+        maxTokens: Int,
+        onPartial: @escaping @MainActor (String) -> Void
+    ) async throws -> String {
+        let forwardPartial: @Sendable (String) -> Void = { partial in
+            Task { @MainActor in
+                onPartial(partial)
+            }
+        }
+        for backend in executionOrder() {
+            try Task.checkCancellation()
+            do {
+                let raw: String
+                switch backend {
+                case .appleFoundationModels:
+                    guard isAppleModelAvailable else { continue }
+                    raw = try await foundationEngine.generateTextStream(
+                        instructions: instructions,
+                        input: input,
+                        onPartial: forwardPartial
+                    )
+                case .localGGUF:
+                    guard let model = resolvedGGUFModel else { continue }
+                    raw = try await ggufEngine.generateTextStream(
+                        instructions: instructions,
+                        input: input,
+                        model: model,
+                        maxTokens: maxTokens,
+                        onPartial: forwardPartial
+                    )
+                case .openAICompatible:
+                    raw = try await openAIEngine.generateTextStream(
+                        instructions: instructions,
+                        input: input,
+                        config: openAIConfig,
+                        maxTokens: maxTokens,
+                        onPartial: forwardPartial
+                    )
+                }
+                let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !cleaned.isEmpty else { throw CocoaError(.coderValueNotFound) }
+                return cleaned
             } catch {
                 try Task.checkCancellation()
             }

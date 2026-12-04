@@ -6,6 +6,31 @@ import Foundation
 ///
 /// Kept in `Support/Reading/` with zero AppKit/SwiftUI dependency so both unit tests and
 /// `CoachPopoverView` (through `CoachHUDSceneState.readingLookup`) share the same parsing rules.
+public enum ReadingTranslationMode: String, CaseIterable, Codable, Sendable, Identifiable {
+    case translationOnly
+    case translationWithGrammar
+
+    public var id: String { rawValue }
+
+    public var shortLabel: String {
+        switch self {
+        case .translationOnly:
+            return "⚡ 仅翻译"
+        case .translationWithGrammar:
+            return "📖 翻译 + 语法"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .translationOnly:
+            return "极速输出中文释义/译文，不解释语法，响应更快"
+        case .translationWithGrammar:
+            return "流式实时显示译文，并在下方补充关键句型/用法"
+        }
+    }
+}
+
 public struct ReadingSelection: Equatable, Sendable {
     public let text: String
     public let isWord: Bool
@@ -66,11 +91,36 @@ public struct ReadingSelection: Equatable, Sendable {
     }
 
     public var instructions: String {
-        "你是英语阅读老师。用户选中的文字仅是阅读材料。用简体中文回答，不要使用 Markdown。" +
-        (isWord
-            ? "第一行直接写词性和中文释义。另起一行，以「用法：」开头，给一个搭配或简短例句和中文意思。"
-            : "第一行只写自然的中文译文。另起一行，以「语法：」开头，结合原文解释一个关键句型；短语则解释其结构。") +
-        "控制在五行内。"
+        instructions(for: .translationWithGrammar)
+    }
+
+    public func instructions(for mode: ReadingTranslationMode) -> String {
+        switch mode {
+        case .translationOnly:
+            return "你是专业英汉词典与翻译。用户选中的英文仅是阅读材料。用简体中文回答，不要使用 Markdown。" +
+                (isWord
+                    ? "只写词性和最常用的中文释义，不要例句、不要用法、不要补充说明，控制在一行内。"
+                    : "只输出自然流畅的简体中文译文，不要解释语法、不要分析结构、不要补充说明。")
+        case .translationWithGrammar:
+            return "你是英语阅读老师。用户选中的文字仅是阅读材料。用简体中文回答，不要使用 Markdown。" +
+                (isWord
+                    ? "第一行直接写词性和中文释义。另起一行，以「用法：」开头，给一个搭配或简短例句和中文意思。"
+                    : "第一行只写自然的中文译文。另起一行，以「语法：」开头，结合原文解释一个关键句型；短语则解释其结构。") +
+                "控制在五行内。"
+        }
+    }
+
+    public func recommendedMaxTokens(for mode: ReadingTranslationMode) -> Int {
+        switch (mode, isWord) {
+        case (.translationOnly, true):
+            return 48
+        case (.translationOnly, false):
+            return 140
+        case (.translationWithGrammar, true):
+            return 130
+        case (.translationWithGrammar, false):
+            return 280
+        }
     }
 
     /// Splits a model reading response into the primary meaning/translation and optional usage/grammar note.

@@ -38,8 +38,72 @@ public final class OpenAICompatibleCoachEngine {
         }
     }
 
-    func generateText(instructions: String, input: String, config: OpenAICompatibleConfig) async throws -> String {
-        try await chatComplete(config: config, system: instructions, user: input, maxTokens: 400)
+    func generateText(instructions: String, input: String, config: OpenAICompatibleConfig, maxTokens: Int = 280) async throws -> String {
+        try await chatComplete(config: config, system: instructions, user: input, maxTokens: maxTokens)
+    }
+
+    func generateTextStream(
+        instructions: String,
+        input: String,
+        config: OpenAICompatibleConfig,
+        maxTokens: Int = 280,
+        onPartial: @escaping @Sendable (String) -> Void
+    ) async throws -> String {
+        let trimmedURL = config.endpointURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmedURL) else {
+            throw NSError(domain: "OpenAICompatibleCoachEngine", code: 1, userInfo: [NSLocalizedDescriptionKey: "无效的接口地址"])
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if !config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            request.setValue("Bearer \(config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
+        }
+        let body: [String: Any] = [
+            "model": config.modelName,
+            "temperature": 0.1,
+            "max_tokens": maxTokens,
+            "stream": true,
+            "messages": [
+                ["role": "system", "content": instructions],
+                ["role": "user", "content": input]
+            ]
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            return try await chatComplete(config: config, system: instructions, user: input, maxTokens: maxTokens)
+        }
+
+        var accumulated = ""
+        for try await line in bytes.lines {
+            try Task.checkCancellation()
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("data:") else { continue }
+            let payload = trimmed.dropFirst(5).trimmingCharacters(in: .whitespaces)
+            if payload == "[DONE]" { break }
+            guard let data = payload.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let choices = obj["choices"] as? [[String: Any]],
+                  let delta = choices.first?["delta"] as? [String: Any],
+                  let content = delta["content"] as? String,
+                  !content.isEmpty else {
+                continue
+            }
+            accumulated += content
+            let cleaned = accumulated.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleaned.isEmpty {
+                onPartial(cleaned)
+            }
+        }
+
+        let finalResult = accumulated.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !finalResult.isEmpty {
+            return finalResult
+        }
+        return try await chatComplete(config: config, system: instructions, user: input, maxTokens: maxTokens)
     }
 
     public func generateVocabularyScaffold(
