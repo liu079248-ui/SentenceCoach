@@ -95,6 +95,9 @@ public final class GlobalEventTapMonitor {
     public var onChineseTypingStarted: (@MainActor () -> Void)?
     var onReadingDismiss: (() -> Void)?
     var onReadingGesture: ((CGPoint) -> Void)?
+    /// Returns `true` when a mouse click lands inside our own floating HUD panel so clicking
+    /// action buttons (e.g. "复制译文") does not dismiss the reading card beforehand.
+    public var shouldIgnoreReadingMouseAt: (@MainActor (CGPoint) -> Bool) = { _ in false }
     private var mouseDownPoint: CGPoint?
     public var onExternalTypingObserved: (@MainActor () -> Void)?
     /// Fired when the user clicks or uses navigation/shortcut keys in an external app without editing text.
@@ -509,11 +512,18 @@ public final class GlobalEventTapMonitor {
             return Unmanaged.passUnretained(event)
 
         case .leftMouseDown:
+            if shouldIgnoreReadingMouseAt(event.location) {
+                mouseDownPoint = nil
+                return Unmanaged.passUnretained(event)
+            }
             mouseDownPoint = event.location
             onReadingDismiss?()
             return Unmanaged.passUnretained(event)
         case .leftMouseUp:
-            if isExternalAppFocused(), let start = mouseDownPoint,
+            guard let start = mouseDownPoint else {
+                return Unmanaged.passUnretained(event)
+            }
+            if isExternalAppFocused(),
                event.getIntegerValueField(.mouseEventClickState) >= 2
                || hypot(start.x - event.location.x, start.y - event.location.y) >= Self.readingDragMinimumDistance {
                 onReadingGesture?(event.location)

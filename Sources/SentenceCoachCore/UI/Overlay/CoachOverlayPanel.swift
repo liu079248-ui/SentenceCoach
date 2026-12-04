@@ -29,10 +29,9 @@ public enum CoachHUDSceneState: Equatable, Sendable {
         return true
     }
 
-    /// Passive read-only popups pass clicks through so selecting elsewhere immediately dismisses them.
+    /// Passive read-only popups stay clickable when interactive actions (such as Copy) are presented.
     public var ignoresMouseEvents: Bool {
-        if case .readingLookup = self { return true }
-        return false
+        false
     }
 
     public var kindLabel: String {
@@ -124,6 +123,7 @@ public final class CoachOverlayPanelController: ObservableObject {
     @Published public private(set) var lastAnchorCaretRect: CGRect = .zero
 
     @Published public private(set) var lastClampingBounds: CGRect?
+    @Published public private(set) var copiedFeedbackID: String?
 
     /// True when running in a headless test runner without an `NSApplication` / WindowServer
     /// session, allowing state-machine and timer tests to verify HUD visibility without creating
@@ -138,14 +138,67 @@ public final class CoachOverlayPanelController: ObservableObject {
     }
     private var hostingView: NSHostingView<CoachPopoverView>?
     private var autoDismissWorkItem: DispatchWorkItem?
+    private var copiedFeedbackWorkItem: DispatchWorkItem?
 
     public var onSelectVocabOption: ((Int) -> Void)?
     public var onAcceptMinimalFix: (() -> Void)?
     public var onAcceptNativeUpgrade: (() -> Void)?
     public var onStartShadowTyping: (() -> Void)?
     public var onToggleBookmark: (() -> Void)?
+    public var onCopyText: ((String, String) -> Void)?
     public var onDismiss: (() -> Void)?
     public var onDidHide: (() -> Void)?
+
+    /// Returns `true` when `cgPoint` (Quartz top-left screen coordinates from `CGEvent.location`)
+    /// lies inside the currently visible HUD panel, so clicks on HUD buttons (like Copy) do not
+    /// trigger outside-click dismissal.
+    public func containsScreenPoint(_ cgPoint: CGPoint) -> Bool {
+        guard isVisible, let panel = _panel, let primary = NSScreen.screens.first else { return false }
+        let cocoaPoint = CGPoint(x: cgPoint.x, y: primary.frame.maxY - cgPoint.y)
+        return panel.frame.contains(cocoaPoint)
+    }
+
+    public func copyToPasteboard(_ text: String, feedbackID: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(trimmed, forType: .string)
+        copiedFeedbackWorkItem?.cancel()
+        copiedFeedbackID = feedbackID
+        refreshHostedView()
+        let reset = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.copiedFeedbackID = nil
+            self.refreshHostedView()
+        }
+        copiedFeedbackWorkItem = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: reset)
+    }
+
+    private func refreshHostedView() {
+        guard !isHeadless, hudState.isVisible, let existing = hostingView else { return }
+        existing.rootView = makePopoverView(for: hudState)
+    }
+
+    private func makePopoverView(for state: CoachHUDSceneState) -> CoachPopoverView {
+        CoachPopoverView(
+            state: state,
+            copiedFeedbackID: copiedFeedbackID,
+            onSelectVocabOption: { [weak self] idx in self?.onSelectVocabOption?(idx) },
+            onAcceptMinimalFix: { [weak self] in self?.onAcceptMinimalFix?() },
+            onAcceptNativeUpgrade: { [weak self] in self?.onAcceptNativeUpgrade?() },
+            onStartShadowTyping: { [weak self] in self?.onStartShadowTyping?() },
+            onToggleBookmark: { [weak self] in self?.onToggleBookmark?() },
+            onCopyText: { [weak self] text, feedbackID in
+                if let custom = self?.onCopyText {
+                    custom(text, feedbackID)
+                } else {
+                    self?.copyToPasteboard(text, feedbackID: feedbackID)
+                }
+            },
+            onDismiss: { [weak self] in self?.onDismiss?() }
+        )
+    }
 
     public static let normalVerticalOffset: CGFloat = 14
     public static let imeSafeVerticalOffset: CGFloat = 44
@@ -179,20 +232,17 @@ public final class CoachOverlayPanelController: ObservableObject {
             return
         }
 
+        if hudState.kindLabel != state.kindLabel {
+            copiedFeedbackWorkItem?.cancel()
+            copiedFeedbackWorkItem = nil
+            copiedFeedbackID = nil
+        }
         self.hudState = state
         self.lastAnchorCaretRect = caretRect
         self.lastClampingBounds = clampingBounds
 
         if !isHeadless {
-            let rootView = CoachPopoverView(
-                state: state,
-                onSelectVocabOption: { [weak self] idx in self?.onSelectVocabOption?(idx) },
-                onAcceptMinimalFix: { [weak self] in self?.onAcceptMinimalFix?() },
-                onAcceptNativeUpgrade: { [weak self] in self?.onAcceptNativeUpgrade?() },
-                onStartShadowTyping: { [weak self] in self?.onStartShadowTyping?() },
-                onToggleBookmark: { [weak self] in self?.onToggleBookmark?() },
-                onDismiss: { [weak self] in self?.onDismiss?() }
-            )
+            let rootView = makePopoverView(for: state)
 
             if let existing = hostingView {
                 existing.rootView = rootView
@@ -244,6 +294,9 @@ public final class CoachOverlayPanelController: ObservableObject {
     public func hide() {
         autoDismissWorkItem?.cancel()
         autoDismissWorkItem = nil
+        copiedFeedbackWorkItem?.cancel()
+        copiedFeedbackWorkItem = nil
+        copiedFeedbackID = nil
         hudState = .hidden
         _panel?.orderOut(nil)
         onDidHide?()

@@ -1888,6 +1888,9 @@ public final class SentenceCoachCoordinator: ObservableObject {
             self?.onToggleQuickComposer?()
         }
         eventTapMonitor.onReadingDismiss = { [weak self] in self?.dismissReading() }
+        eventTapMonitor.shouldIgnoreReadingMouseAt = { [weak self] location in
+            self?.overlayController.containsScreenPoint(location) ?? false
+        }
         eventTapMonitor.onReadingGesture = { [weak self] location in
             guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
                   let primary = NSScreen.screens.first else { return }

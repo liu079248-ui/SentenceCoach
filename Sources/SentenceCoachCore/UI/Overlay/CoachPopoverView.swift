@@ -9,28 +9,34 @@ import SwiftUI
 /// so newly added capabilities share the exact same visual language as the original coaching HUD.
 public struct CoachPopoverView: View {
     public let state: CoachHUDSceneState
+    public let copiedFeedbackID: String?
     public var onSelectVocabOption: ((Int) -> Void)?
     public var onAcceptMinimalFix: (() -> Void)?
     public var onAcceptNativeUpgrade: (() -> Void)?
     public var onStartShadowTyping: (() -> Void)?
     public var onToggleBookmark: (() -> Void)?
+    public var onCopyText: ((String, String) -> Void)?
     public var onDismiss: (() -> Void)?
 
     public init(
         state: CoachHUDSceneState,
+        copiedFeedbackID: String? = nil,
         onSelectVocabOption: ((Int) -> Void)? = nil,
         onAcceptMinimalFix: (() -> Void)? = nil,
         onAcceptNativeUpgrade: (() -> Void)? = nil,
         onStartShadowTyping: (() -> Void)? = nil,
         onToggleBookmark: (() -> Void)? = nil,
+        onCopyText: ((String, String) -> Void)? = nil,
         onDismiss: (() -> Void)? = nil
     ) {
         self.state = state
+        self.copiedFeedbackID = copiedFeedbackID
         self.onSelectVocabOption = onSelectVocabOption
         self.onAcceptMinimalFix = onAcceptMinimalFix
         self.onAcceptNativeUpgrade = onAcceptNativeUpgrade
         self.onStartShadowTyping = onStartShadowTyping
         self.onToggleBookmark = onToggleBookmark
+        self.onCopyText = onCopyText
         self.onDismiss = onDismiss
     }
 
@@ -124,6 +130,7 @@ public struct CoachPopoverView: View {
                 .font(.system(size: 13.5, weight: .medium))
                 .foregroundStyle(.primary)
                 .lineSpacing(2.5)
+                .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,7 +149,13 @@ public struct CoachPopoverView: View {
                 CoachActionButton(label: "✨ ⌘⌥↩ 填入译文", emphasized: true) {
                     onAcceptNativeUpgrade?()
                 }
-                CoachActionButton(label: "✍️ ⌘E 影子跟打", emphasized: false) {
+                CoachActionButton(
+                    label: copiedFeedbackID == "translation" ? "✓ 已复制" : "📋 复制",
+                    emphasized: false
+                ) {
+                    onCopyText?(english, "translation")
+                }
+                CoachActionButton(label: "✍️ ⌘E 跟打", emphasized: false) {
                     onStartShadowTyping?()
                 }
                 Spacer(minLength: 4)
@@ -204,6 +217,7 @@ public struct CoachPopoverView: View {
                     .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(.primary)
                     .lineSpacing(2.5)
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let note = parsed.note {
@@ -216,8 +230,29 @@ public struct CoachPopoverView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(.primary.opacity(0.9))
                             .lineSpacing(2)
+                            .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                }
+
+                Divider()
+
+                HStack(spacing: 6) {
+                    CoachActionButton(
+                        label: copiedFeedbackID == "reading-meaning" ? "✓ 已复制译文" : "📋 复制译文",
+                        emphasized: true
+                    ) {
+                        onCopyText?(parsed.meaning, "reading-meaning")
+                    }
+                    if let note = parsed.note, !note.isEmpty {
+                        CoachActionButton(
+                            label: copiedFeedbackID == "reading-all" ? "✓ 已复制全部" : "📄 复制全部",
+                            emphasized: false
+                        ) {
+                            onCopyText?("\(parsed.meaning)\n\(selection.detailSectionLabel)：\(note)", "reading-all")
+                        }
+                    }
+                    Spacer(minLength: 4)
                 }
             }
         }

@@ -94,7 +94,7 @@ struct OnboardingAndModelManagementTests {
         #expect(store.load().isCompleted == false)
     }
 
-    @Test("ReadingSelection parses meaning and usage/grammar notes and unified HUD marks readingLookup click-through")
+    @Test("ReadingSelection parses meaning and usage/grammar notes and unified HUD keeps readingLookup clickable for copying")
     func readingSelectionParsesStructuredNotes() throws {
         let word = try #require(ReadingSelection("reschedule"))
         #expect(word.isWord == true)
@@ -103,7 +103,7 @@ struct OnboardingAndModelManagementTests {
         #expect(parsedWord.note == "reschedule the meeting to Friday（把会议改到周五）")
 
         let hudReading = CoachHUDSceneState.readingLookup(selection: word, detail: "v. 改期", isLoading: false)
-        #expect(hudReading.ignoresMouseEvents == true)
+        #expect(hudReading.ignoresMouseEvents == false)
         #expect(hudReading.isVisible == true)
 
         let hudTranslation = CoachHUDSceneState.translation(source: "明天开会", english: "We have a meeting tomorrow.", range: NSRange(location: 0, length: 4))
