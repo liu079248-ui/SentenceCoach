@@ -534,7 +534,7 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
         let prompt = model.isBaseModel
             ? "\(instructions)\nInput: \(input)\nOutput: "
             : "<|im_start|>system\n\(instructions)<|im_end|>\n<|im_start|>user\n\(input)<|im_end|>\n<|im_start|>assistant\n\(answer)"
-        let clampedTokens = Int32(max(24, min(maxTokens, 512)))
+        let clampedTokens = Int32(max(24, min(maxTokens, 768)))
         return try await Task.detached(priority: .userInitiated) {
             try self.ensureLoaded(modelURL: model.url)
             return try self.runConstrainedGeneration(prompt: prompt, grammar: nil, maxTokens: clampedTokens, temperature: 0)
@@ -554,7 +554,7 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
         let prompt = model.isBaseModel
             ? "\(instructions)\nInput: \(input)\nOutput: "
             : "<|im_start|>system\n\(instructions)<|im_end|>\n<|im_start|>user\n\(input)<|im_end|>\n<|im_start|>assistant\n\(answer)"
-        let clampedTokens = Int32(max(24, min(maxTokens, 512)))
+        let clampedTokens = Int32(max(24, min(maxTokens, 768)))
         return try await Task.detached(priority: .userInitiated) {
             try self.ensureLoaded(modelURL: model.url)
             return try self.runConstrainedGeneration(
@@ -814,7 +814,7 @@ public final class LlamaGGUFCoachEngine: @unchecked Sendable {
             }
         }
 
-        var outBuf = [CChar](repeating: 0, count: 8192)
+        var outBuf = [CChar](repeating: 0, count: 16384)
         var errBuf = [CChar](repeating: 0, count: 512)
 
         let nBytes: Int32

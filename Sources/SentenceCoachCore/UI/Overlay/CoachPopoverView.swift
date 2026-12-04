@@ -213,26 +213,38 @@ public struct CoachPopoverView: View {
                 }
                 .padding(.vertical, 2)
             } else {
-                Text(parsed.meaning)
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .lineSpacing(2.5)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                let bodyContent = VStack(alignment: .leading, spacing: 8) {
+                    Text(parsed.meaning)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineSpacing(2.5)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                if let note = parsed.note {
-                    Divider()
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("📌 \(selection.detailSectionLabel)")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                        Text(note)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.primary.opacity(0.9))
-                            .lineSpacing(2)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
+                    if let note = parsed.note {
+                        Divider()
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("📌 \(selection.detailSectionLabel)")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Color.accentColor)
+                            Text(note)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.primary.opacity(0.9))
+                                .lineSpacing(2)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if detail.count > 180 {
+                    ScrollView {
+                        bodyContent
+                    }
+                    .frame(maxHeight: 340)
+                } else {
+                    bodyContent
                 }
 
                 Divider()
@@ -257,7 +269,7 @@ public struct CoachPopoverView: View {
             }
         }
         .padding(11)
-        .frame(width: 410, alignment: .leading)
+        .frame(width: 440, alignment: .leading)
         .background(CoachCardSurface(borderColor: Color.purple.opacity(0.45)))
     }
 

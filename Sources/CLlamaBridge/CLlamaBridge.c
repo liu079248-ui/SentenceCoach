@@ -483,7 +483,8 @@ int32_t cllama_generate_stream(
         return -1;
     }
 
-    int32_t reserve_out = (max_tokens > 0 && max_tokens < (int32_t)(handle->n_ctx / 2)) ? max_tokens : 150;
+    int32_t max_reserve = (int32_t)handle->n_ctx > 320 ? (int32_t)handle->n_ctx - 256 : (int32_t)(handle->n_ctx / 2);
+    int32_t reserve_out = (max_tokens > 0) ? (max_tokens < max_reserve ? max_tokens : max_reserve) : 150;
     int32_t max_prompt = (int32_t)handle->n_ctx - reserve_out - 16;
     int32_t *prompt_ptr = tokens;
     if (n_tokens > max_prompt && max_prompt > 32) {
@@ -609,6 +610,9 @@ int32_t cllama_generate_stream(
     int32_t written = 0;
     int32_t eos_tok = g_api.vocab_eos(handle->vocab);
     int32_t limit = max_tokens > 0 ? max_tokens : 256;
+    int32_t available = (int32_t)handle->n_ctx - n_tokens - 4;
+    if (available < 16) available = 16;
+    if (limit > available) limit = available;
 
     for (int32_t step = 0; step < limit; ++step) {
         if (atomic_load(&handle->cancelled) || atomic_load(&handle->shutting_down)) {

@@ -221,6 +221,22 @@ struct OnboardingAndModelManagementTests {
         #expect(!sentenceFast.contains("语法："))
         #expect(sentenceGrammar.contains("语法："))
         #expect(sentence.recommendedMaxTokens(for: .translationOnly) < sentence.recommendedMaxTokens(for: .translationWithGrammar))
+
+        // Full multi-sentence academic paragraph splits cleanly along sentence boundaries
+        // without breaking abbreviations and scales token budgets up to avoid truncation.
+        let paragraph = """
+        Vacuum drying at 110 degrees Celsius induced significant removal of pore fluids across all lithologies (Fig. 11-1). \
+        Taking representative sample LQ1H-2 as an example, the Zone A and Zone C spectral peaks contracted sharply after drying. \
+        As shown in the scatter distribution across all samples, Zone A capillary-bound water signals dropped well below the 1:1 line. \
+        All samples from Zone C also exhibited a consistent decline, indicating volatilization losses of capillary-bound oil, which agrees with Zhang et al. (2024b).
+        """
+        let paraSelection = try #require(ReadingSelection(paragraph))
+        let chunks = paraSelection.translationChunks(maxChunkCharacters: 300)
+        #expect(chunks.count >= 2)
+        #expect(chunks.joined(separator: " ").contains("Zhang et al. (2024b)."))
+        #expect(chunks.joined(separator: " ").contains("Fig. 11-1"))
+        #expect(paraSelection.recommendedMaxTokens(for: .translationOnly) >= 400)
+        #expect(!paraSelection.instructions(for: .translationWithGrammar).contains("控制在五行内"))
     }
 }
 

@@ -100,27 +100,95 @@ public struct ReadingSelection: Equatable, Sendable {
             return "你是专业英汉词典与翻译。用户选中的英文仅是阅读材料。用简体中文回答，不要使用 Markdown。" +
                 (isWord
                     ? "只写词性和最常用的中文释义，不要例句、不要用法、不要补充说明，控制在一行内。"
-                    : "只输出自然流畅的简体中文译文，不要解释语法、不要分析结构、不要补充说明。")
+                    : "完整、准确地将全部英文逐句翻译为自然流畅的简体中文，不要遗漏、省略或总结任何句子，不要解释语法、不要补充说明。")
         case .translationWithGrammar:
+            let lengthRule = (isWord || text.count <= 100) ? "控制在五行内。" : ""
             return "你是英语阅读老师。用户选中的文字仅是阅读材料。用简体中文回答，不要使用 Markdown。" +
                 (isWord
                     ? "第一行直接写词性和中文释义。另起一行，以「用法：」开头，给一个搭配或简短例句和中文意思。"
-                    : "第一行只写自然的中文译文。另起一行，以「语法：」开头，结合原文解释一个关键句型；短语则解释其结构。") +
-                "控制在五行内。"
+                    : "第一段完整、自然地翻译全部原文，不要遗漏任何句子。另起一行，以「语法：」开头，结合原文简明解释一个关键句型；短语则解释其结构。") +
+                lengthRule
         }
     }
 
-    public func recommendedMaxTokens(for mode: ReadingTranslationMode) -> Int {
+    public func recommendedMaxTokens(for mode: ReadingTranslationMode, chunkLength: Int? = nil) -> Int {
+        let len = chunkLength ?? text.count
         switch (mode, isWord) {
         case (.translationOnly, true):
-            return 48
+            return 64
         case (.translationOnly, false):
-            return 140
+            let scaled = max(220, Int(Double(len) * 1.1) + 100)
+            return min(680, scaled)
         case (.translationWithGrammar, true):
-            return 130
+            return 160
         case (.translationWithGrammar, false):
-            return 280
+            let scaled = max(300, Int(Double(len) * 1.1) + 220)
+            return min(760, scaled)
         }
+    }
+
+    /// Splits a long multi-sentence English paragraph along paragraph and sentence boundaries so
+    /// every chunk fits comfortably inside the local 1024-token context window without ever dropping
+    /// trailing sentences. Short selections stay as a single chunk.
+    public func translationChunks(maxChunkCharacters: Int = 360) -> [String] {
+        guard !isWord, text.count > maxChunkCharacters else {
+            return [text]
+        }
+
+        let paragraphs = text.components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        var result: [String] = []
+        for paragraph in paragraphs {
+            let sentences = Self.splitSentences(in: paragraph)
+            var current = ""
+            for sentence in sentences {
+                if current.isEmpty {
+                    current = sentence
+                } else if current.count + 1 + sentence.count <= maxChunkCharacters {
+                    current += " " + sentence
+                } else {
+                    result.append(current)
+                    current = sentence
+                }
+            }
+            if !current.isEmpty {
+                result.append(current)
+            }
+        }
+        return result.isEmpty ? [text] : result
+    }
+
+    private static func splitSentences(in paragraph: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: #"(?<=[.!?])\s+(?=[A-Z0-9"'(“‘])"#) else {
+            return [paragraph]
+        }
+        let ns = paragraph as NSString
+        let matches = regex.matches(in: paragraph, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return [paragraph] }
+
+        var sentences: [String] = []
+        var start = 0
+        for match in matches {
+            let splitEnd = match.range.location
+            let candidate = ns.substring(with: NSRange(location: start, length: splitEnd - start))
+            if WritingIntentDetector.isNonSentencePeriod(in: candidate) {
+                continue
+            }
+            let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                sentences.append(trimmed)
+            }
+            start = NSMaxRange(match.range)
+        }
+        if start < ns.length {
+            let tail = ns.substring(from: start).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !tail.isEmpty {
+                sentences.append(tail)
+            }
+        }
+        return sentences.isEmpty ? [paragraph] : sentences
     }
 
     /// Splits a model reading response into the primary meaning/translation and optional usage/grammar note.

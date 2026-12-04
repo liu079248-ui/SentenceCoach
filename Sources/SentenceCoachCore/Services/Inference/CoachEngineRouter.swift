@@ -450,28 +450,70 @@ public final class CoachEngineRouter: ObservableObject {
             return hit.value
         }
 
-        let instructions = selection.instructions(for: mode)
-        let maxTokens = selection.recommendedMaxTokens(for: mode)
+        let chunks = selection.translationChunks()
         let shouldStream = (onPartial != nil)
 
         let resolved: String
-        if shouldStream, let onPartial {
-            resolved = try await generateTextStream(
-                instructions: instructions,
-                input: selection.text,
-                maxTokens: maxTokens,
-                onPartial: onPartial
-            )
-        } else {
-            resolved = try await generateText(
-                instructions: instructions,
-                input: selection.text,
-                maxTokens: maxTokens
-            ) { raw in
-                let result = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !result.isEmpty else { throw CocoaError(.coderValueNotFound) }
-                return result
+        if chunks.count <= 1 {
+            let instructions = selection.instructions(for: mode)
+            let maxTokens = selection.recommendedMaxTokens(for: mode)
+            if shouldStream, let onPartial {
+                resolved = try await generateTextStream(
+                    instructions: instructions,
+                    input: selection.text,
+                    maxTokens: maxTokens,
+                    onPartial: onPartial
+                )
+            } else {
+                resolved = try await generateText(
+                    instructions: instructions,
+                    input: selection.text,
+                    maxTokens: maxTokens
+                ) { raw in
+                    let result = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !result.isEmpty else { throw CocoaError(.coderValueNotFound) }
+                    return result
+                }
             }
+        } else {
+            // Translate multi-sentence paragraphs chunk-by-chunk along sentence boundaries so
+            // every single sentence is translated completely without overflowing the local context window.
+            var completedParts: [String] = []
+            for (idx, chunk) in chunks.enumerated() {
+                try Task.checkCancellation()
+                let isLast = (idx == chunks.count - 1)
+                let chunkMode: ReadingTranslationMode = isLast ? mode : .translationOnly
+                let instructions = selection.instructions(for: chunkMode)
+                let maxTokens = selection.recommendedMaxTokens(for: chunkMode, chunkLength: chunk.count)
+                let prefix = completedParts.joined()
+
+                let chunkResult: String
+                if shouldStream, let onPartial {
+                    chunkResult = try await generateTextStream(
+                        instructions: instructions,
+                        input: chunk,
+                        maxTokens: maxTokens,
+                        onPartial: { partial in
+                            onPartial(prefix.isEmpty ? partial : prefix + partial)
+                        }
+                    )
+                } else {
+                    chunkResult = try await generateText(
+                        instructions: instructions,
+                        input: chunk,
+                        maxTokens: maxTokens
+                    ) { raw in
+                        let result = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !result.isEmpty else { throw CocoaError(.coderValueNotFound) }
+                        return result
+                    }
+                }
+                completedParts.append(chunkResult)
+                if let onPartial {
+                    onPartial(completedParts.joined())
+                }
+            }
+            resolved = completedParts.joined()
         }
 
         cacheReadingResult(key: cacheKey, value: resolved)
