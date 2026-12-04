@@ -1859,17 +1859,12 @@ public final class SentenceCoachCoordinator: ObservableObject {
             )
             let detail: String
             do {
-                let streamHandler: (@MainActor (String) -> Void)?
-                if currentMode == .translationWithGrammar {
-                    streamHandler = { [weak self] partial in
-                        guard let self, self.readingTask != nil, !Task.isCancelled else { return }
-                        self.overlayController.present(
-                            .readingLookup(selection: selection, detail: partial, isLoading: true),
-                            atCaretRect: anchorRect
-                        )
-                    }
-                } else {
-                    streamHandler = nil
+                let streamHandler: @MainActor (String) -> Void = { [weak self] partial in
+                    guard let self, self.readingTask != nil, !Task.isCancelled else { return }
+                    self.overlayController.present(
+                        .readingLookup(selection: selection, detail: partial, isLoading: true),
+                        atCaretRect: anchorRect
+                    )
                 }
                 detail = try await self.engineRouter.explainSelection(
                     selection,

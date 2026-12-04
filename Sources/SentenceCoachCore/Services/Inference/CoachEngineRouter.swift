@@ -452,7 +452,7 @@ public final class CoachEngineRouter: ObservableObject {
 
         let instructions = selection.instructions(for: mode)
         let maxTokens = selection.recommendedMaxTokens(for: mode)
-        let shouldStream = (mode == .translationWithGrammar) && (onPartial != nil)
+        let shouldStream = (onPartial != nil)
 
         let resolved: String
         if shouldStream, let onPartial {

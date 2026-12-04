@@ -24,7 +24,7 @@ public enum ReadingTranslationMode: String, CaseIterable, Codable, Sendable, Ide
     public var subtitle: String {
         switch self {
         case .translationOnly:
-            return "极速输出中文释义/译文，不解释语法，响应更快"
+            return "流式极速输出中文释义/译文，不解释语法，响应更快"
         case .translationWithGrammar:
             return "流式实时显示译文，并在下方补充关键句型/用法"
         }
